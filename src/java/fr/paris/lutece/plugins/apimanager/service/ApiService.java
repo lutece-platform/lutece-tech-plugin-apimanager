@@ -45,10 +45,13 @@ import fr.paris.lutece.plugins.apimanager.business.resource.ResourceHome;
 import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
 import fr.paris.lutece.plugins.apimanager.business.subscription.SubscriptionStatusEnum;
 import fr.paris.lutece.plugins.apimanager.service.generator.IConfigGeneratorService;
+import fr.paris.lutece.portal.service.util.AppLogService;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class ApiService extends AbstractService<Api>
@@ -228,6 +231,51 @@ public class ApiService extends AbstractService<Api>
 
 
     /**
+     * Statuses from which a publication must also remove the routes of the resources that have no subscriber left: the API was
+     * already published, completely or partly.
+     */
+    private static final Set<String> RESYNC_STATUSES = Set.of( ApiStatusEnum.DESYNCHRONIZED.name( ), ApiStatusEnum.PUBLISH_ERROR.name( ) );
+
+    /**
+     * Marks the published APIs as desynchronized: their published configuration no longer matches their subscriptions, and the
+     * update action of the operations page will align it.
+     *
+     * @param apiUuids
+     *            the apis uuids
+     * @param user
+     *            the user
+     */
+    public void markDesynchronized( final Collection<String> apiUuids, final String user )
+    {
+        for ( final String apiUuid : apiUuids )
+        {
+            ApiHome.findByPrimaryKey( apiUuid )
+                    .filter( api -> ApiStatusEnum.PUBLISHED.name( ).equals( api.getStatus( ) ) )
+                    .ifPresent( api -> updateStatus( apiUuid, ApiStatusEnum.DESYNCHRONIZED.name( ), user ) );
+        }
+    }
+
+    /**
+     * Returns the subscriptions of a resource that give access to it: archived subscriptions and subscriptions of archived clients
+     * are left out.
+     *
+     * @param resourceUuid
+     *            the resource uuid
+     * @return the active subscriptions
+     */
+    public List<Subscription> getActiveSubscriptionsByResource( final String resourceUuid )
+    {
+        final List<String> ids = SubscriptionService.getInstance( ).getIdSubscriptionsByResource( resourceUuid );
+        if ( ids.isEmpty( ) )
+        {
+            return new ArrayList<>( );
+        }
+        return SubscriptionService.getInstance( ).getEntitiesListByIds( ids ).stream( )
+                .filter( sub -> !sub.getArchived( ) && sub.getClient( ) != null && !sub.getClient( ).getArchived( ) )
+                .collect( Collectors.toList( ) );
+    }
+
+    /**
      * unpublish APIs
      *
      * @param apiUuids
@@ -304,62 +352,80 @@ public class ApiService extends AbstractService<Api>
 
 
     /**
-     * publish an API
+     * publish APIs, or align the published configuration of desynchronized APIs: the routes of the resources that have subscribers
+     * are generated with their current subscribers, and, for an API that was already published, the routes of the resources that
+     * have no subscriber left are removed.
      *
      * @param apiUuids
      *            the apis uuids
      * @param email
      *            the user email
+     * @param configGeneratorService
+     *            the configuration generator
      */
-    public void publish(List<String> apiUuids, String email, IConfigGeneratorService _configGeneratorService)
+    public void publish( final List<String> apiUuids, final String email, final IConfigGeneratorService configGeneratorService )
     {
         for ( final String apiUuid : apiUuids )
         {
             final Api api = ApiHome.findByPrimaryKey( apiUuid ).orElse( null );
-            if ( api == null || api.getStatus().equals( ApiStatusEnum.PUBLISHED.name() ) )
+            if ( api == null || ApiStatusEnum.PUBLISHED.name( ).equals( api.getStatus( ) ) )
             {
                 continue;
             }
+            final boolean resync = RESYNC_STATUSES.contains( api.getStatus( ) );
 
-            final List<Resource> resources = ResourceService.getInstance().getResourcesByApiUuid( apiUuid );
-            final List<Subscription> subscriptions = resources.stream()
-                    .flatMap( r -> {
-                        final List<String> ids = SubscriptionService.getInstance().getIdSubscriptionsByResource( r.getUuid() );
-                        return SubscriptionService.getInstance().getEntitiesListByIds( ids ).stream();
-                    } )
-                    .collect( Collectors.toList() );
+            final List<Subscription> subscriptions = new ArrayList<>( );
+            final List<Resource> resourcesWithoutSubscriber = new ArrayList<>( );
+            for ( final Resource resource : ResourceService.getInstance( ).getResourcesByApiUuid( apiUuid ) )
+            {
+                final List<Subscription> resourceSubscriptions = getActiveSubscriptionsByResource( resource.getUuid( ) );
+                if ( resourceSubscriptions.isEmpty( ) )
+                {
+                    resourcesWithoutSubscriber.add( resource );
+                }
+                else
+                {
+                    subscriptions.addAll( resourceSubscriptions );
+                }
+            }
 
-            if ( subscriptions.isEmpty() )
+            if ( subscriptions.isEmpty( ) && !resync )
             {
                 continue;
             }
 
             subscriptions.forEach( sub -> {
-                final List<String> instanceIds = InstanceHome.getIdInstancesListLinkedToResourceUuid( sub.getResource().getUuid() );
-                sub.getResource().setInstances( InstanceHome.getInstancesListByIds( instanceIds ) );
+                final List<String> instanceIds = InstanceHome.getIdInstancesListLinkedToResourceUuid( sub.getResource( ).getUuid( ) );
+                sub.getResource( ).setInstances( InstanceHome.getInstancesListByIds( instanceIds ) );
             } );
 
-            addNewHistory( api.getUuid(), HistoryTypeEnum.PUBLISH, email, "API " + api.getName() );
-            api.setStatus( ApiStatusEnum.PUBLISHING.name() );
-            ApiService.getInstance().update( api, email );
+            addNewHistory( api.getUuid( ), HistoryTypeEnum.PUBLISH, email, "API " + api.getName( ) );
+            api.setStatus( ApiStatusEnum.PUBLISHING.name( ) );
+            ApiService.getInstance( ).update( api, email );
 
             try
             {
-                final String comment = "Création des souscriptions vers l'api " + api.getName();
-                _configGeneratorService.generateSubscriptions( subscriptions, comment, email );
-                ApiService.getInstance().updateStatus( apiUuid, ApiStatusEnum.PUBLISHED.name(), email );
+                if ( !subscriptions.isEmpty( ) )
+                {
+                    configGeneratorService.generateSubscriptions( subscriptions, "Création des souscriptions vers l'api " + api.getName( ), email );
+                }
+                if ( resync && !resourcesWithoutSubscriber.isEmpty( ) )
+                {
+                    configGeneratorService.deleteResources( resourcesWithoutSubscriber, "Suppression des routes sans abonné de l'api " + api.getName( ),
+                            email );
+                }
+                ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.PUBLISHED.name( ), email );
                 subscriptions.forEach( sub -> {
-                    sub.setStatus( SubscriptionStatusEnum.PUBLISHED.name() );
-                    SubscriptionService.getInstance().update( sub, email );
+                    sub.setStatus( SubscriptionStatusEnum.PUBLISHED.name( ) );
+                    SubscriptionService.getInstance( ).update( sub, email );
                 } );
             }
-            catch ( final Exception e )
+            catch( final Exception e )
             {
-                ApiService.getInstance().updateStatus( apiUuid, ApiStatusEnum.PUBLISH_ERROR.name(), email );
+                AppLogService.error( "Publication of api " + apiUuid + " failed", e );
+                ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.PUBLISH_ERROR.name( ), email );
             }
         }
-
-
     }
 
 

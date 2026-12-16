@@ -42,6 +42,7 @@ import fr.paris.lutece.plugins.apimanager.business.plan.Plan;
 import fr.paris.lutece.plugins.apimanager.business.resource.Resource;
 import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
 import fr.paris.lutece.plugins.apimanager.business.subscription.SubscriptionStatusEnum;
+import fr.paris.lutece.plugins.apimanager.service.ApiService;
 import fr.paris.lutece.plugins.apimanager.service.ClientService;
 import fr.paris.lutece.plugins.apimanager.service.EnvironementService;
 import fr.paris.lutece.plugins.apimanager.service.ResourceService;
@@ -125,6 +126,9 @@ public class SubscriptionJspBean extends AbstractJspBean<String, Subscription>
 
     // Properties
     private static final String MESSAGE_CONFIRM_REMOVE_SUBSCRIPTION = "apimanager.message.confirmRemoveSubscription";
+
+    // Errors
+    private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
 
     // Views
     private static final String VIEW_MANAGE_SUBSCRIPTIONS = "manageSubscriptions";
@@ -451,6 +455,11 @@ public class SubscriptionJspBean extends AbstractJspBean<String, Subscription>
     {
         String uuid = request.getParameter( PARAMETER_ID_SUBSCRIPTION );
         Subscription subscription = getService().getEntitiesListByIds(Collections.singletonList(uuid)).stream().findFirst().orElse(null);
+        if ( subscription == null || subscription.getResource( ) == null )
+        {
+            addError( ERROR_RESOURCE_NOT_FOUND );
+            return redirectView( request, VIEW_MANAGE_SUBSCRIPTIONS );
+        }
         List<Resource> resources = ResourceService.getInstance().getResourcesByAPIUiidPlanUuidEnvironementUUID(subscription.getResource().getApi().getUuid(),subscription.getResource().getPlan().getUuid(),subscription.getResource().getEnvironement().getUuid());
 
         List<String> clientResourceSubscriptionIds = null;
@@ -459,6 +468,8 @@ public class SubscriptionJspBean extends AbstractJspBean<String, Subscription>
             for (String clientResourceSubscriptionId : clientResourceSubscriptionIds)
                 getService( ).delete( clientResourceSubscriptionId, getUser( ).getEmail( ) );
         }
+        // the published configuration still gives access to the client: the update action of the operations page removes it
+        ApiService.getInstance( ).markDesynchronized( Collections.singletonList( subscription.getResource( ).getApi( ).getUuid( ) ), getUser( ).getEmail( ) );
 
         addInfo( INFO_SUBSCRIPTION_REMOVED, getLocale( ) );
         resetListId( );

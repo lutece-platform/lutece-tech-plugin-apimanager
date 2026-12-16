@@ -35,6 +35,7 @@ package fr.paris.lutece.plugins.apimanager.service.generator;
 
 import fr.paris.lutece.plugins.apimanager.business.client.Client;
 import fr.paris.lutece.plugins.apimanager.business.environement.Environement;
+import fr.paris.lutece.plugins.apimanager.business.resource.Resource;
 import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
 import fr.paris.lutece.portal.service.util.AppException;
 
@@ -52,4 +53,19 @@ public interface IConfigGeneratorService
     void deleteOauth2Client( final Client client, final Environement environment, final String user ) throws AppException;
 
     void deleteSubscriptions( final List<Subscription> subscriptions, final String comment, final String user ) throws AppException;
+
+    /**
+     * Removes the published gateway configuration of the given resources, whatever their subscribers. Used when a resource has no
+     * subscriber left, and to unpublish an API.
+     *
+     * @param resources
+     *            the resources, with their plan and environment
+     * @param comment
+     *            the comment of the change
+     * @param user
+     *            the user
+     * @throws AppException
+     *             if the configuration cannot be removed
+     */
+    void deleteResources( final List<Resource> resources, final String comment, final String user ) throws AppException;
 }

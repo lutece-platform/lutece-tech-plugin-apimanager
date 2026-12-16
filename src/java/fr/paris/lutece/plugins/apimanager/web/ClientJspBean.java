@@ -71,6 +71,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -505,9 +506,14 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
         // DELETE PUBLISHED CONFIG
         // delete oauth2 client for all env
         //environmentList.forEach(env -> _configGeneratorService.deleteOauth2Client(client, env.getUuid(), getUser().getEmail()));
+        // the archived client must leave the routes: its APIs are desynchronized, the update action removes it
+        final Set<String> apiUuids = new HashSet<>();
         // get all client subscriptions
         SubscriptionService.getInstance().getIdEntitiesList(Map.of("uuid_client", clientUuid)).forEach(subscriptionUuid -> {
             SubscriptionHome.findByPrimaryKey(subscriptionUuid).ifPresent(subscription -> {
+                if (subscription.getApi() != null) {
+                    apiUuids.add(subscription.getApi().getUuid());
+                }
                 // for each subscription, send a delete request and archive the subscription
                /* _configGeneratorService.deleteSubscription(client, subscription.getResource().getPlan(),
                         ResourceService.getInstance().getResourcesByPlanUuid(subscription.getResource().getPlan().getUuid()),
@@ -521,6 +527,7 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
         });
 
         getService().archive(clientUuid, getUser().getEmail());
+        ApiService.getInstance().markDesynchronized(apiUuids, getUser().getEmail());
         addInfo(INFO_CLIENT_ARCHIVED, getLocale());
         resetListId();
 
@@ -685,17 +692,12 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
                 }
             }
 
-            // check api status and update to desynchronised if needed
-            List<String> apiUuids = _client.getSubscriptionList().stream().map(subscription -> subscription.getApi().getUuid()).distinct().collect(Collectors.toList());
-
-            List<Api> apis = ApiService.getInstance().getEntitiesListByIds(apiUuids);
-            for(Api api : apis){
-                //check if there is a desynchronize with api definition
-                if(api.getStatus().equals(ApiStatusEnum.PUBLISHED.name())){
-                    api.setStatus(ApiStatusEnum.DESYNCHRONIZED.name());
-                    ApiService.getInstance().update(api,getUser().getEmail());
-                }
-            }
+            // the published configuration no longer matches: APIs of the new subscriptions, and of the removed ones
+            Set<String> apiUuids = new HashSet<>();
+            _client.getSubscriptionList().forEach(subscription -> apiUuids.add(subscription.getApi().getUuid()));
+            existingClientSubscription.stream().filter(subscription -> subscription.getApi() != null)
+                    .forEach(subscription -> apiUuids.add(subscription.getApi().getUuid()));
+            ApiService.getInstance().markDesynchronized(apiUuids, getUser().getEmail());
 
             addInfo(INFO_CLIENT_UPDATED, getLocale());
             resetListId();
