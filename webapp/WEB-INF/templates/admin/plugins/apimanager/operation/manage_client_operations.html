@@ -69,7 +69,7 @@
 						<td>
 
                             <#if client.status?? && client.status!='PUBLISHING' >
-                                <#if client.status?? && (client.status=='PUBLISHED')>
+                                <#if client.archived || (client.status?? && client.status=='PUBLISHED')>
                                     <@aButton class="btn-delete" href='jsp/admin/plugins/apimanager/ManageClientOperations.jsp?action=removeOperation&uuid=${client.uuid}' title='#i18n{apimanager.manage_operations.button.unpublishLabel}' buttonIcon='trash' hideTitle=['all']  />
                                 <#else>
                                     <@aButton class="btn-publish" href='jsp/admin/plugins/apimanager/ManageClientOperations.jsp?action=generateClient&uuid=${client.uuid}' title='#i18n{apimanager.manage_operations.button.publishLabel}' buttonIcon='upload' hideTitle=['all']  />

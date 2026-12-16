@@ -135,6 +135,7 @@ public class OperationClientJspBean extends AbstractJspBean<String, Client> {
 
     // Errors
     private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
+    private static final String ERROR_ARCHIVED_CLIENT = "An archived client cannot be published";
     private static final String ERROR_CLIENT_GENERATION = "Error publishing Client";
     private static final String ERROR_CLIENT_UPDATE = "Error updating Client";
 
@@ -171,7 +172,11 @@ public class OperationClientJspBean extends AbstractJspBean<String, Client> {
         }
 
 
-        _clientList = ClientService.getInstance().getEntitiesListByIds(ClientService.getInstance().getIdEntitiesList());
+        // archived clients are hidden, unless their OAuth2 client is still published (archived before it was removed): they are
+        // listed to be unpublished only
+        _clientList = ClientService.getInstance().getEntitiesListByIds(ClientService.getInstance().getIdEntitiesList()).stream()
+                .filter(client -> !client.getArchived() || ClientService.getInstance().isOauth2ClientPublished(client))
+                .collect(Collectors.toList());
 
         for (Client client : _clientList) {
             List<Subscription> subscriptionByApi = new ArrayList<>();
@@ -360,6 +365,11 @@ public class OperationClientJspBean extends AbstractJspBean<String, Client> {
             return redirectView(request, VIEW_MANAGE_CLIENT_OPERATIONS);
         }
         final Client client = ClientHome.findByPrimaryKey(clientUuid).orElseThrow(() -> new AppException(ERROR_RESOURCE_NOT_FOUND));
+        if (client.getArchived()) {
+            // archiving is final: an archived client must not get an OAuth2 client again
+            addError(ERROR_ARCHIVED_CLIENT);
+            return redirectView(request, VIEW_MANAGE_CLIENT_OPERATIONS);
+        }
 
         final String comment = "Création du client OAuth2 "+ client.getName();
 
