@@ -163,6 +163,7 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
     // Errors
     private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
     private static final String ERROR_CLIENT_OAUTH2_GENERATION = "Error publishing OAuth2 Client";
+    private static final String ERROR_CLIENT_OAUTH2_DELETION = "Error removing the published OAuth2 Client, the client is not archived";
     private static final String ERROR_HASHING_SECRETS = "Error wihle hashing secrets";
 
     // Session variable to store working values
@@ -504,8 +505,19 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
         final Client client = ClientHome.findByPrimaryKey(clientUuid).orElseThrow(() -> new AppException(ERROR_RESOURCE_NOT_FOUND));
 
         // DELETE PUBLISHED CONFIG
-        // delete oauth2 client for all env
-        //environmentList.forEach(env -> _configGeneratorService.deleteOauth2Client(client, env.getUuid(), getUser().getEmail()));
+        // the archived client must no longer get tokens: its published OAuth2 client is removed first, the client is not archived
+        // if it fails
+        if (_configGeneratorService != null && ClientService.getInstance().isOauth2ClientPublished(client)) {
+            try {
+                getService().addNewHistory(client.getUuid(), HistoryTypeEnum.UNPUBLISH, getUser().getEmail(), "CLIENT " + client.getName());
+                ClientService.getInstance().unpublishOauth2Client(client, getUser().getEmail(), _configGeneratorService);
+            } catch (final AppException e) {
+                ClientService.getInstance().updateStatus(clientUuid, ClientStatusEnum.UNPUBLISH_ERROR.name(), getUser().getEmail());
+                addError(ERROR_CLIENT_OAUTH2_DELETION);
+                addError(e.getMessage());
+                return redirectView(request, VIEW_MANAGE_CLIENTS);
+            }
+        }
         // the archived client must leave the routes: its APIs are desynchronized, the update action removes it
         final Set<String> apiUuids = new HashSet<>();
         // get all client subscriptions

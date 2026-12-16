@@ -325,8 +325,6 @@ public class OperationClientJspBean extends AbstractJspBean<String, Client> {
 
         try {
             final Client client = ClientHome.findByPrimaryKey(uuid).orElseThrow(() -> new AppException(ERROR_RESOURCE_NOT_FOUND));
-            List<Environement> availableEnvs = EnvironementService.getInstance().getEntitiesListByIds(EnvironementService.getInstance().getIdEntitiesList());
-
             getService().addNewHistory(client.getUuid(), HistoryTypeEnum.UNPUBLISH, getUser().getEmail(), "CLIENT " + client.getName());
             client.setStatus(ClientStatusEnum.UNPUBLISHING.name());
             ClientService.getInstance().update(client, getUser().getEmail());
@@ -335,18 +333,7 @@ public class OperationClientJspBean extends AbstractJspBean<String, Client> {
             ExecutorService executor = Executors.newFixedThreadPool(1);
             executor.submit(() -> {
                 try {
-                    for (Environement envir : availableEnvs) {
-                        _configGeneratorService.deleteOauth2Client(client, envir, getUser().getEmail());
-
-                        ClientService.getInstance().updateStatus(uuid, ClientStatusEnum.UNPUBLISHED.name(), getUser().getEmail());
-
-                        /*MeecrogateAckResponse ackResponse = MeecrogateGatewayService.getInstance().getStatus(envir.getName());
-                        if(ackResponse!=null && ackResponse.getDeployOauth2Status()!=null && ackResponse.getDeployOauth2Status().equals("updated")){
-                            ClientService.getInstance().updateStatus(uuid, ClientStatusEnum.UNPUBLISHED.name(), getUser().getEmail());
-                        }else{
-                            ClientService.getInstance().updateStatus(uuid, ClientStatusEnum.DEPLOY_ERROR.name(), getUser().getEmail());
-                        }*/
-                    }
+                    ClientService.getInstance().unpublishOauth2Client(client, getUser().getEmail(), _configGeneratorService);
                 } catch (Exception e) {
                     ClientService.getInstance().updateStatus(uuid, ClientStatusEnum.UNPUBLISH_ERROR.name(), getUser().getEmail());
                 }

@@ -204,7 +204,8 @@ public class OperationJspBean extends AbstractJspBean<String, Api> {
             );
             api.setResourceList(resources);
             for (Resource resource : resources) {
-                List<Subscription> subscriptions = SubscriptionService.getInstance().getEntitiesListByIds(SubscriptionService.getInstance().getIdSubscriptionsByResource(resource.getUuid()));
+                // archived subscriptions and clients do not give access: they are not displayed
+                List<Subscription> subscriptions = ApiService.getInstance().getActiveSubscriptionsByResource(resource.getUuid());
 
                 for (Subscription subscription : subscriptions) {
                     if (subscription.getClient() != null && subscription.getClient().getUuid() != null) {

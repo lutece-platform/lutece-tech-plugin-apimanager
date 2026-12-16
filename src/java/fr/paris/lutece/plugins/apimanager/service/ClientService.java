@@ -38,12 +38,17 @@ import fr.paris.lutece.plugins.apimanager.business.client.Client;
 import fr.paris.lutece.plugins.apimanager.business.client.ClientHome;
 import fr.paris.lutece.plugins.apimanager.business.client.ClientSecret;
 import fr.paris.lutece.plugins.apimanager.business.client.ClientSecretHome;
+import fr.paris.lutece.plugins.apimanager.business.client.ClientStatusEnum;
+import fr.paris.lutece.plugins.apimanager.business.environement.Environement;
 import fr.paris.lutece.plugins.apimanager.business.history.HistoryTypeEnum;
 import fr.paris.lutece.plugins.apimanager.business.instance.InstanceHome;
+import fr.paris.lutece.plugins.apimanager.service.generator.IConfigGeneratorService;
+import fr.paris.lutece.portal.service.util.AppException;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public class ClientService extends AbstractService<Client>
 {
@@ -131,6 +136,47 @@ public class ClientService extends AbstractService<Client>
             }
         }
         return clientOpt;
+    }
+
+    /**
+     * Statuses of a client whose OAuth2 client was never published, or was removed.
+     */
+    private static final Set<String> OAUTH2_NOT_PUBLISHED_STATUSES = Set.of( ClientStatusEnum.NEW.name( ), ClientStatusEnum.DRAFT.name( ),
+            ClientStatusEnum.UNPUBLISHED.name( ) );
+
+    /**
+     * Tells whether the OAuth2 client may be published, completely or partly.
+     *
+     * @param client
+     *            the client
+     * @return true if the OAuth2 client must be removed to unpublish the client
+     */
+    public boolean isOauth2ClientPublished( final Client client )
+    {
+        return client.getStatus( ) != null && !OAUTH2_NOT_PUBLISHED_STATUSES.contains( client.getStatus( ) );
+    }
+
+    /**
+     * Removes the published OAuth2 client of all the environments, then sets the client UNPUBLISHED.
+     *
+     * @param client
+     *            the client
+     * @param user
+     *            the user
+     * @param configGeneratorService
+     *            the configuration generator
+     * @throws AppException
+     *             if the OAuth2 client cannot be removed from an environment
+     */
+    public void unpublishOauth2Client( final Client client, final String user, final IConfigGeneratorService configGeneratorService ) throws AppException
+    {
+        final List<Environement> environments = EnvironementService.getInstance( )
+                .getEntitiesListByIds( EnvironementService.getInstance( ).getIdEntitiesList( ) );
+        for ( final Environement environment : environments )
+        {
+            configGeneratorService.deleteOauth2Client( client, environment, user );
+        }
+        updateStatus( client.getUuid( ), ClientStatusEnum.UNPUBLISHED.name( ), user );
     }
 
     public void archive( final String uuid, final String user )
