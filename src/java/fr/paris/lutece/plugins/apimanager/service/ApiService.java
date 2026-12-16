@@ -231,6 +231,13 @@ public class ApiService extends AbstractService<Api>
 
 
     /**
+     * Statuses from which an API can be unpublished: its configuration may be published, completely or partly. UNPUBLISHING and
+     * UNPUBLISH_ERROR allow to retry an unpublication that did not finish.
+     */
+    private static final Set<String> UNPUBLISHABLE_STATUSES = Set.of( ApiStatusEnum.PUBLISHED.name( ), ApiStatusEnum.DESYNCHRONIZED.name( ),
+            ApiStatusEnum.UNPUBLISHING.name( ), ApiStatusEnum.UNPUBLISH_ERROR.name( ) );
+
+    /**
      * Statuses from which a publication must also remove the routes of the resources that have no subscriber left: the API was
      * already published, completely or partly.
      */
@@ -276,80 +283,54 @@ public class ApiService extends AbstractService<Api>
     }
 
     /**
-     * unpublish APIs
+     * unpublish APIs: removes the gateway configuration of all the resources of each API, whatever their subscribers.
      *
      * @param apiUuids
      *            the apis uuids
      * @param email
      *            the user email
+     * @param configGeneratorService
+     *            the configuration generator
      */
-    public void unpublish(final List<String> apiUuids, String email, IConfigGeneratorService _configGeneratorService)
+    public void unpublish( final List<String> apiUuids, final String email, final IConfigGeneratorService configGeneratorService )
     {
+        for ( final String apiUuid : apiUuids )
+        {
+            final Api api = ApiHome.findByPrimaryKey( apiUuid ).orElse( null );
+            if ( api == null || !UNPUBLISHABLE_STATUSES.contains( api.getStatus( ) ) )
+            {
+                continue;
+            }
 
+            final List<Resource> resources = ResourceService.getInstance( ).getResourcesByApiUuid( apiUuid );
 
-            for (String apiUuid : apiUuids) {
-                final Api api = ApiHome.findByPrimaryKey(apiUuid).orElse(null);
+            addNewHistory( api.getUuid( ), HistoryTypeEnum.UNPUBLISH, email, "API " + api.getName( ) );
+            api.setStatus( ApiStatusEnum.UNPUBLISHING.name( ) );
+            ApiService.getInstance( ).update( api, email );
 
-                if (api != null && api.getStatus().equals(ApiStatusEnum.PUBLISHED.name())) {
-
-                    final String comment = "Suppression des souscriptions vers l'api "+ api.getName();
-
-                    List<Resource> apiResources = ResourceService.getInstance().getResourcesByApiUuid(apiUuid);
-                    List<Subscription> resourceSubscription = new ArrayList<>();
-                    for (Resource apiResource : apiResources) {
-                        resourceSubscription.addAll(SubscriptionService.getInstance().getEntitiesListByIds(SubscriptionService.getInstance().getIdSubscriptionsByResource(apiResource.getUuid())));
-                    }
-
-                    Map<String, Map<String, Map<String, List<Subscription>>>> multipleFieldsMap = resourceSubscription.stream()
-                            .collect(
-                                    Collectors.groupingBy(o -> o.getClient().getUuid(),
-                                            Collectors.groupingBy(o -> o.getResource().getEnvironement().getUuid(),
-                                                    (Collectors.groupingBy(o -> o.getResource().getPlan().getUuid())))));
-
-                    addNewHistory(api.getUuid(), HistoryTypeEnum.UNPUBLISH, email, "API " + api.getName());
-                    api.setStatus(ApiStatusEnum.UNPUBLISHING.name());
-                    ApiService.getInstance().update(api, email);
-
-                    try {
-                        for (Map.Entry<String, Map<String, Map<String, List<Subscription>>>> clientSubscriptionByEnvironementAndPlan : multipleFieldsMap.entrySet()) {
-                            Map<String, Map<String, List<Subscription>>> clientEnvironements = clientSubscriptionByEnvironementAndPlan.getValue();
-                            for (Map.Entry<String, Map<String, List<Subscription>>> environementSubscription : clientEnvironements.entrySet()) {
-                                Map<String, List<Subscription>> clientPlans = environementSubscription.getValue();
-                                for (Map.Entry<String, List<Subscription>> planSubscription : clientPlans.entrySet()) {
-                                    String environementName = null;
-                                    List<Subscription> subscriptions = planSubscription.getValue();
-                                    for (Subscription sub : subscriptions) {
-                                        environementName = sub.getEnvironement().getName();
-                                        List<String> instanceIds = InstanceHome.getIdInstancesListLinkedToResourceUuid(sub.getResource().getUuid());
-                                        sub.getResource().setInstances(InstanceHome.getInstancesListByIds(instanceIds));
-                                    }
-                                    _configGeneratorService.deleteSubscriptions(
-                                            subscriptions, comment, email);
-
-                                    ApiService.getInstance().updateStatus(apiUuid, ApiStatusEnum.UNPUBLISHED.name(), email);
-
-                                    for (Subscription sub : subscriptions) {
-                                        sub.setStatus(SubscriptionStatusEnum.UNPUBLISHED.name());
-                                        SubscriptionService.getInstance().update(sub,email);
-                                    }
-                                       /* MeecrogateAckResponse ackResponse = MeecrogateGatewayService.getInstance().getStatus(environementName);
-                                        if (ackResponse!=null && ackResponse.getDeployGatewayStatus() != null && ackResponse.getDeployGatewayStatus().equals("updated")) {
-                                            ApiService.getInstance().updateStatus(apiUuid, ApiStatusEnum.UNPUBLISHED.name(), getUser().getEmail());
-                                        } else {
-                                            ApiService.getInstance().updateStatus(apiUuid, ApiStatusEnum.UNDEPLOY_ERROR.name(), getUser().getEmail());
-                                        }*/
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        ApiService.getInstance().updateStatus(apiUuid, ApiStatusEnum.UNPUBLISH_ERROR.name(), email);
+            try
+            {
+                if ( !resources.isEmpty( ) )
+                {
+                    configGeneratorService.deleteResources( resources, "Suppression des routes de l'api " + api.getName( ), email );
+                }
+                ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.UNPUBLISHED.name( ), email );
+                for ( final Resource resource : resources )
+                {
+                    for ( final Subscription sub : getActiveSubscriptionsByResource( resource.getUuid( ) ) )
+                    {
+                        sub.setStatus( SubscriptionStatusEnum.UNPUBLISHED.name( ) );
+                        SubscriptionService.getInstance( ).update( sub, email );
                     }
                 }
             }
-
-
+            catch( final Exception e )
+            {
+                AppLogService.error( "Unpublication of api " + apiUuid + " failed", e );
+                ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.UNPUBLISH_ERROR.name( ), email );
+            }
+        }
     }
-
 
     /**
      * publish APIs, or align the published configuration of desynchronized APIs: the routes of the resources that have subscribers

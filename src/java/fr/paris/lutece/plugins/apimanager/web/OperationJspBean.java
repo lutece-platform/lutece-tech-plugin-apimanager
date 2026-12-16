@@ -141,6 +141,11 @@ public class OperationJspBean extends AbstractJspBean<String, Api> {
     private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
     private static final String ERROR_API_MANAGER_GENERATION = "Error publishing API manager";
 
+    // Statuses of an API whose configuration may be published, completely or partly
+    private static final Set<String> DEPLOYED_STATUSES = Set.of(ApiStatusEnum.PUBLISHED.name(), ApiStatusEnum.DESYNCHRONIZED.name(),
+            ApiStatusEnum.PUBLISHING.name(), ApiStatusEnum.UNPUBLISHING.name(), ApiStatusEnum.PUBLISH_ERROR.name(),
+            ApiStatusEnum.UNPUBLISH_ERROR.name());
+
     // Session variable to store working values
     private Subscription _subscription;
     private List<Api> _apiList;
@@ -165,17 +170,15 @@ public class OperationJspBean extends AbstractJspBean<String, Api> {
             _optionOrderBy = request.getParameter(PARAMETER_SEARCH_ORDER_BY);
             _mapFilterCriteria = (HashMap<String, String>) getFilterCriteriaFromRequest(request);
             final HashMap<String, String> criterias = new HashMap<>(_mapFilterCriteria);
-            _listIdApis = ApiService.getInstance().getIdEntitiesList(criterias).stream().filter(s ->
-                    !SubscriptionService.getInstance().getIdSubscriptionsByApi(s).isEmpty()
-            ).collect(Collectors.toList());
+            _listIdApis = ApiService.getInstance().getIdEntitiesList(criterias).stream()
+                    .filter(this::isListedInOperations).collect(Collectors.toList());
             // set CurrentPageIndex of Paginator to null in aim of displays the first page of results
             resetCurrentPageIndexOfPaginator();
         } else {
             final HashMap<String, String> criterias = new HashMap<>(_mapFilterCriteria);
             criterias.put(FILTER_ARCHIVED, Boolean.FALSE.toString());
-            _listIdApis = ApiService.getInstance().getIdEntitiesList(criterias)
-                    .stream().filter(s -> !SubscriptionService.getInstance().getIdSubscriptionsByApi(s).isEmpty()
-                    ).collect(Collectors.toList());
+            _listIdApis = ApiService.getInstance().getIdEntitiesList(criterias).stream()
+                    .filter(this::isListedInOperations).collect(Collectors.toList());
         }
 
         _apiList = ApiService.getInstance().getEntitiesListByIds(_listIdApis);
@@ -254,6 +257,20 @@ public class OperationJspBean extends AbstractJspBean<String, Api> {
 
     }
 
+
+    /**
+     * An API is listed when it has subscriptions, or when its configuration may still be published: a published API with no
+     * subscriber left must stay listed, to be updated or unpublished.
+     *
+     * @param apiUuid the api uuid
+     * @return true if the API is listed in the operations page
+     */
+    private boolean isListedInOperations(final String apiUuid) {
+        if (!SubscriptionService.getInstance().getIdSubscriptionsByApi(apiUuid).isEmpty()) {
+            return true;
+        }
+        return ApiHome.findByPrimaryKey(apiUuid).map(api -> DEPLOYED_STATUSES.contains(api.getStatus())).orElse(false);
+    }
 
     public static <T> Predicate<T> distinctByKey(
             Function<? super T, ?> keyExtractor) {
