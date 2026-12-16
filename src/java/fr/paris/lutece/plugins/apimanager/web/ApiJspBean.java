@@ -188,6 +188,7 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
 
     // Errors
     private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
+    private static final String ERROR_DEPLOYED_API_ARCHIVE = "A published API must be unpublished before it is archived";
 
     // Session variable to store working values
     private Api _api;
@@ -924,6 +925,11 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
     public String doArchiveApi(HttpServletRequest request) {
         final String apiUuid = request.getParameter(PARAMETER_ID_API);
         final Api api = ApiHome.findByPrimaryKey(apiUuid).orElseThrow(() -> new AppException(ERROR_RESOURCE_NOT_FOUND));
+        if (ApiService.getInstance().isDeployed(api)) {
+            // its routes would stay published: the api must be unpublished first
+            addError(ERROR_DEPLOYED_API_ARCHIVE);
+            return redirectView(request, VIEW_MANAGE_APIS);
+        }
 
         api.setStatus(ApiStatusEnum.ARCHIVED.name());
         api.setArchived(true);

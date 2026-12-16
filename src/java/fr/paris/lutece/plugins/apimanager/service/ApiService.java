@@ -116,6 +116,10 @@ public class ApiService extends AbstractService<Api>
                 for(String ressourceUuid : currentResourcesUuids){
                     ResourceService.getInstance().delete(ressourceUuid,user);
                 }
+                // the route of a deleted resource stays published until the update action of the operations page removes it
+                if (!currentResourcesUuids.isEmpty()) {
+                    markDesynchronized(List.of(entity.getUuid()), user);
+                }
 
                 for(Resource resource : env.getResourceList()){
                     resource.setApi(entity);
@@ -244,6 +248,63 @@ public class ApiService extends AbstractService<Api>
     private static final Set<String> RESYNC_STATUSES = Set.of( ApiStatusEnum.DESYNCHRONIZED.name( ), ApiStatusEnum.PUBLISH_ERROR.name( ) );
 
     /**
+     * Statuses of the APIs whose routes must stay in the published configuration, for their resources that have subscribers.
+     */
+    private static final Set<String> ROUTED_STATUSES = Set.of( ApiStatusEnum.PUBLISHED.name( ), ApiStatusEnum.DESYNCHRONIZED.name( ),
+            ApiStatusEnum.PUBLISHING.name( ), ApiStatusEnum.PUBLISH_ERROR.name( ) );
+
+    /**
+     * Statuses of the APIs whose configuration may be published, completely or partly: such an API must be unpublished before it is
+     * archived.
+     */
+    private static final Set<String> DEPLOYED_STATUSES = Set.of( ApiStatusEnum.PUBLISHED.name( ), ApiStatusEnum.DESYNCHRONIZED.name( ),
+            ApiStatusEnum.PUBLISHING.name( ), ApiStatusEnum.UNPUBLISHING.name( ), ApiStatusEnum.PUBLISH_ERROR.name( ),
+            ApiStatusEnum.UNPUBLISH_ERROR.name( ) );
+
+    /**
+     * @param api
+     *            the api
+     * @return true if the configuration of the api may be published, completely or partly
+     */
+    public boolean isDeployed( final Api api )
+    {
+        return api.getStatus( ) != null && DEPLOYED_STATUSES.contains( api.getStatus( ) );
+    }
+
+    /**
+     * Aligns the published gateway configuration of all the environments with the APIM: only the routes of the resources that have
+     * subscribers, in the APIs that are published, stay in the repository.
+     *
+     * @param configGeneratorService
+     *            the configuration generator
+     * @param comment
+     *            the comment of the change
+     * @param user
+     *            the user
+     */
+    private void alignPublishedResources( final IConfigGeneratorService configGeneratorService, final String comment, final String user )
+    {
+        final List<Resource> expectedResources = new ArrayList<>( );
+        for ( final Api api : ApiHome.getApisList( ) )
+        {
+            if ( api.getArchived( ) || !ROUTED_STATUSES.contains( api.getStatus( ) ) )
+            {
+                continue;
+            }
+            for ( final Resource resource : ResourceService.getInstance( ).getResourcesByApiUuid( api.getUuid( ) ) )
+            {
+                if ( !getActiveSubscriptionsByResource( resource.getUuid( ) ).isEmpty( ) )
+                {
+                    expectedResources.add( resource );
+                }
+            }
+        }
+        final List<Environement> environments = EnvironementService.getInstance( )
+                .getEntitiesListByIds( EnvironementService.getInstance( ).getIdEntitiesList( ) );
+        configGeneratorService.alignResources( expectedResources, environments, comment, user );
+    }
+
+    /**
      * Marks the published APIs as desynchronized: their published configuration no longer matches their subscriptions, and the
      * update action of the operations page will align it.
      *
@@ -314,6 +375,7 @@ public class ApiService extends AbstractService<Api>
                 {
                     configGeneratorService.deleteResources( resources, "Suppression des routes de l'api " + api.getName( ), email );
                 }
+                alignPublishedResources( configGeneratorService, "Alignement des routes après dépublication de l'api " + api.getName( ), email );
                 ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.UNPUBLISHED.name( ), email );
                 for ( final Resource resource : resources )
                 {
@@ -334,8 +396,8 @@ public class ApiService extends AbstractService<Api>
 
     /**
      * publish APIs, or align the published configuration of desynchronized APIs: the routes of the resources that have subscribers
-     * are generated with their current subscribers, and, for an API that was already published, the routes of the resources that
-     * have no subscriber left are removed.
+     * are generated with their current subscribers, then the repository is aligned with the APIM (routes without subscriber, of
+     * deleted resources, of unpublished or archived APIs are removed).
      *
      * @param apiUuids
      *            the apis uuids
@@ -356,18 +418,9 @@ public class ApiService extends AbstractService<Api>
             final boolean resync = RESYNC_STATUSES.contains( api.getStatus( ) );
 
             final List<Subscription> subscriptions = new ArrayList<>( );
-            final List<Resource> resourcesWithoutSubscriber = new ArrayList<>( );
             for ( final Resource resource : ResourceService.getInstance( ).getResourcesByApiUuid( apiUuid ) )
             {
-                final List<Subscription> resourceSubscriptions = getActiveSubscriptionsByResource( resource.getUuid( ) );
-                if ( resourceSubscriptions.isEmpty( ) )
-                {
-                    resourcesWithoutSubscriber.add( resource );
-                }
-                else
-                {
-                    subscriptions.addAll( resourceSubscriptions );
-                }
+                subscriptions.addAll( getActiveSubscriptionsByResource( resource.getUuid( ) ) );
             }
 
             if ( subscriptions.isEmpty( ) && !resync )
@@ -390,11 +443,9 @@ public class ApiService extends AbstractService<Api>
                 {
                     configGeneratorService.generateSubscriptions( subscriptions, "Création des souscriptions vers l'api " + api.getName( ), email );
                 }
-                if ( resync && !resourcesWithoutSubscriber.isEmpty( ) )
-                {
-                    configGeneratorService.deleteResources( resourcesWithoutSubscriber, "Suppression des routes sans abonné de l'api " + api.getName( ),
-                            email );
-                }
+                // the repository only keeps the routes the APIM publishes: routes without subscriber, of deleted resources, of
+                // unpublished or archived APIs are removed
+                alignPublishedResources( configGeneratorService, "Alignement des routes après publication de l'api " + api.getName( ), email );
                 ApiService.getInstance( ).updateStatus( apiUuid, ApiStatusEnum.PUBLISHED.name( ), email );
                 subscriptions.forEach( sub -> {
                     sub.setStatus( SubscriptionStatusEnum.PUBLISHED.name( ) );

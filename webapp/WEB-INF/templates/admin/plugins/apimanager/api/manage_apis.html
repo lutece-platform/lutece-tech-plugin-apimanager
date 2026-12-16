@@ -123,7 +123,7 @@
                             <#if !api.archived>
                                 <@aButton class="btn-edit" href='jsp/admin/plugins/apimanager/ManageApis.jsp?view=newApiVersion&uuid=${api.uuid}' title='#i18n{apimanager.manage_apis.NewVersion}' buttonIcon='link' hideTitle=['all']  />
                                 <@aButton class="btn-edit" href='jsp/admin/plugins/apimanager/ManageApis.jsp?view=modifyApi&uuid=${api.uuid}' title='#i18n{portal.util.labelModify}' hideTitle=['all'] buttonIcon='pencil' />
-                                 <#if api.status=='PUBLISHED'>
+                                 <#if ['PUBLISHED','DESYNCHRONIZED','PUBLISHING','UNPUBLISHING','PUBLISH_ERROR','UNPUBLISH_ERROR']?seq_contains(api.status!'')>
                                     <@aButton class="btn-archive disabled" href='jsp/admin/plugins/apimanager/ManageApis.jsp?action=confirmArchiveApi&uuid=${api.uuid}' title='#i18n{apimanager.global.button.archive}' buttonIcon='archive' hideTitle=['all'] />
                                  <#else>
                                     <@aButton class="btn-archive" href='jsp/admin/plugins/apimanager/ManageApis.jsp?action=confirmArchiveApi&uuid=${api.uuid}' title='#i18n{apimanager.global.button.archive}' buttonIcon='archive' hideTitle=['all'] />

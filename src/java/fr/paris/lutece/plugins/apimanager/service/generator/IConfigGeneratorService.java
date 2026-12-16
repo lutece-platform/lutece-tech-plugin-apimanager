@@ -68,4 +68,24 @@ public interface IConfigGeneratorService
      *             if the configuration cannot be removed
      */
     void deleteResources( final List<Resource> resources, final String comment, final String user ) throws AppException;
+
+    /**
+     * Aligns the published gateway configuration with the APIM: on the branch of each environment, from a fresh copy of the
+     * repository, removes every route that is not one of the expected resources. The repository only holds what the APIM publishes,
+     * so a route of a deleted resource, of an unpublished or archived API, or added by hand, is removed. An environment without
+     * branch is skipped.
+     *
+     * @param expectedResources
+     *            the resources whose route must stay published, with their plan and environment
+     * @param environments
+     *            the environments to align
+     * @param comment
+     *            the comment of the change
+     * @param user
+     *            the user
+     * @throws AppException
+     *             if the configuration cannot be aligned
+     */
+    void alignResources( final List<Resource> expectedResources, final List<Environement> environments, final String comment, final String user )
+            throws AppException;
 }

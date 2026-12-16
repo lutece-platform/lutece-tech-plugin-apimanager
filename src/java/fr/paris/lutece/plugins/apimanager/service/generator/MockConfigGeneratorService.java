@@ -135,6 +135,16 @@ public class MockConfigGeneratorService implements IConfigGeneratorService
     }
 
     @Override
+    public void alignResources( final List<Resource> expectedResources, final List<Environement> environments, final String comment, final String user )
+            throws AppException
+    {
+        AppLogService.info( "====================================" );
+        AppLogService.info( "MOCK => alignResources called." );
+        expectedResources.forEach( resource -> AppLogService.info( "expected resource : " + resource.getName( ) + " => " + resource.getUuid( ) ) );
+        AppLogService.info( "====================================" );
+    }
+
+    @Override
     public void deleteSubscriptions( final List<Subscription> subscriptions, final String comment, final String user ) throws AppException
     {
         for(Subscription subscription: subscriptions) {

@@ -38,10 +38,13 @@ import fr.paris.lutece.plugins.apimanager.business.instance.InstanceHome;
 import fr.paris.lutece.plugins.apimanager.business.plan.Plan;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanHome;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanOauthConfigurationHome;
+import fr.paris.lutece.plugins.apimanager.business.resource.ResourceHome;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public class PlanService extends AbstractService<Plan>
 {
@@ -84,9 +87,14 @@ public class PlanService extends AbstractService<Plan>
     public void delete( final String uuid, final String user )
     {
         PlanHome.findByPrimaryKey( uuid ).ifPresent( plan -> {
-            // Delete resources
-            ResourceService.getInstance( ).getIdEntitiesList( Map.of( "uuid_plan", uuid ) )
-                    .forEach( resourceId -> ResourceService.getInstance( ).delete( resourceId, user ) );
+            // Delete resources; the routes stay published until the update action of the operations page removes them
+            final Set<String> apiUuids = new HashSet<>( );
+            ResourceService.getInstance( ).getIdEntitiesList( Map.of( "uuid_plan", uuid ) ).forEach( resourceId -> {
+                ResourceHome.findByPrimaryKey( resourceId ).filter( resource -> resource.getApi( ) != null )
+                        .ifPresent( resource -> apiUuids.add( resource.getApi( ).getUuid( ) ) );
+                ResourceService.getInstance( ).delete( resourceId, user );
+            } );
+            ApiService.getInstance( ).markDesynchronized( apiUuids, user );
 
 
             // Delete plan
