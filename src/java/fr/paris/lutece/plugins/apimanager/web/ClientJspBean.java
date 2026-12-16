@@ -56,6 +56,7 @@ import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.security.SecurityTokenService;
 import fr.paris.lutece.portal.service.spring.SpringContextService;
+import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
@@ -156,6 +157,7 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
 
     // Infos
     private static final String INFO_CLIENT_CREATED = "apimanager.info.client.created";
+    private static final String ERROR_CLIENT_ID_ALREADY_USED = "apimanager.error.client.clientIdAlreadyUsed";
     private static final String INFO_CLIENT_UPDATED = "apimanager.info.client.updated";
     private static final String INFO_CLIENT_ARCHIVED = "apimanager.info.client.archived";
     private static final String INFO_CLIENT_OAUTH2_GENERATED = "apimanager.info.client.oauth2.published";
@@ -439,6 +441,11 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
             if (!validateBean(_client, VALIDATION_ATTRIBUTES_PREFIX)) {
                 return getCreateClient(request);
             }
+            // the client id must be unique: the OAuth2 server refuses to start with two clients sharing it
+            if (ClientService.getInstance().isClientIdUsed(_client.getClientId(), null)) {
+                addError(I18nService.getLocalizedString(ERROR_CLIENT_ID_ALREADY_USED, new Object[] { _client.getClientId() }, getLocale()));
+                return getCreateClient(request);
+            }
 
             _client.setStatus(ClientStatusEnum.NEW.name());
             getService().create(_client, getUser().getEmail());
@@ -655,6 +662,11 @@ public class ClientJspBean extends AbstractJspBean<String, Client> {
 
             // Check constraints
             if (!validateBean(_client, VALIDATION_ATTRIBUTES_PREFIX)) {
+                return getModifyClient(request);
+            }
+            // the client id must be unique: the OAuth2 server refuses to start with two clients sharing it
+            if (ClientService.getInstance().isClientIdUsed(_client.getClientId(), _client.getUuid())) {
+                addError(I18nService.getLocalizedString(ERROR_CLIENT_ID_ALREADY_USED, new Object[] { _client.getClientId() }, getLocale()));
                 return getModifyClient(request);
             }
 

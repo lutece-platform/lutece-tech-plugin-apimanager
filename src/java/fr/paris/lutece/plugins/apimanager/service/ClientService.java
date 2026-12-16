@@ -179,6 +179,29 @@ public class ClientService extends AbstractService<Client>
         updateStatus( client.getUuid( ), ClientStatusEnum.UNPUBLISHED.name( ), user );
     }
 
+    /**
+     * Tells whether a client id is already used by another client. The client id is the clientId and the jwtKid of the OAuth2 client,
+     * and the kid of the routes: the OAuth2 server refuses to start with two clients sharing it. Archived clients are included:
+     * archiving is final, and a client archived before its OAuth2 client was removed may still have it published.
+     *
+     * @param clientId
+     *            the client id
+     * @param clientUuid
+     *            the uuid of the client being modified, or null for a creation
+     * @return true if another client already uses this client id
+     */
+    public boolean isClientIdUsed( final String clientId, final String clientUuid )
+    {
+        if ( clientId == null || clientId.trim( ).isEmpty( ) )
+        {
+            return false;
+        }
+        final String expected = clientId.trim( );
+        return ClientHome.getClientsList( ).stream( )
+                .filter( client -> clientUuid == null || !clientUuid.equals( client.getUuid( ) ) )
+                .anyMatch( client -> client.getClientId( ) != null && expected.equals( client.getClientId( ).trim( ) ) );
+    }
+
     public void archive( final String uuid, final String user )
     {
         ClientHome.findByPrimaryKey( uuid ).ifPresent( client -> {
