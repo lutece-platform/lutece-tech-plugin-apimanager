@@ -50,6 +50,8 @@ import fr.paris.lutece.portal.service.util.AppLogService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -324,6 +326,17 @@ public class ApiService extends AbstractService<Api>
     }
 
     /**
+     * @param resource
+     *            the resource
+     * @return true if the route of the resource is in the published configuration: its API is published and it has subscribers
+     */
+    public boolean isRouted( final Resource resource )
+    {
+        return resource.getApi( ) != null && !resource.getApi( ).getArchived( ) && ROUTED_STATUSES.contains( resource.getApi( ).getStatus( ) )
+                && !getActiveSubscriptionsByResource( resource.getUuid( ) ).isEmpty( );
+    }
+
+    /**
      * Returns the subscriptions of a resource that give access to it: archived subscriptions and subscriptions of archived clients
      * are left out.
      *
@@ -479,6 +492,38 @@ public class ApiService extends AbstractService<Api>
     public List<String> getApisByPath(String path )
     {
         return ApiHome.getuuidsByPath( path );
+    }
+
+    /**
+     * The path prefix of the routes of an API, as the generator writes it ({@code /<path>/<version>/}).
+     *
+     * @param api
+     *            the api
+     * @return the prefix, ending with a slash
+     */
+    public static String getRoutePrefix( final Api api )
+    {
+        return ( "/" + Objects.toString( api.getPath( ), "" ) + "/" + Objects.toString( api.getVersion( ), "" ) + "/" ).replaceAll( "/+", "/" );
+    }
+
+    /**
+     * Finds an API whose routes may take the requests of the given one, or the reverse: two APIs that are not archived must not have
+     * one route prefix starting with the other ({@code /luteceai/0.1/} and {@code /luteceai/0.1/v1/1.0/}, or the same path and
+     * version), so that the order of the routes of an API never depends on another API.
+     *
+     * @param api
+     *            the api, created or changed (its own uuid is ignored)
+     * @return the first overlapping api
+     */
+    public Optional<Api> findOverlappingApi( final Api api )
+    {
+        final String prefix = getRoutePrefix( api );
+        return ApiHome.getApisList( ).stream( )
+                .filter( other -> !other.getArchived( ) && ( api.getUuid( ) == null || !api.getUuid( ).equals( other.getUuid( ) ) ) )
+                .filter( other -> {
+                    final String otherPrefix = getRoutePrefix( other );
+                    return otherPrefix.startsWith( prefix ) || prefix.startsWith( otherPrefix );
+                } ).findFirst( );
     }
 
     /**

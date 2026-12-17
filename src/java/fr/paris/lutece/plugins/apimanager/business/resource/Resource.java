@@ -76,6 +76,9 @@ public class Resource implements Serializable
     private List<Instance> _instances = new ArrayList<>( );
 
     private Integer _nRequestTimeout;
+
+    // order of the gateway route: null = computed from the matcher (see RouteOrderService), otherwise set on the route order page
+    private Integer _nPriority;
     @Valid
     @Pattern( regexp = "[a-z0-9\\-]+", message = "#i18n{apimanager.resource.labelName.help}" )
     private String _strName;
@@ -314,6 +317,27 @@ public class Resource implements Serializable
     public void setRequestTimeout( Integer nRequestTimeout )
     {
         _nRequestTimeout = nRequestTimeout;
+    }
+
+    /**
+     * Returns the priority set on the route order page
+     *
+     * @return the priority, or null when the order of the route is computed from its matcher
+     */
+    public Integer getPriority( )
+    {
+        return _nPriority;
+    }
+
+    /**
+     * Sets the priority of the route
+     *
+     * @param nPriority
+     *            the priority, or null to compute it from the matcher
+     */
+    public void setPriority( Integer nPriority )
+    {
+        _nPriority = nPriority;
     }
     /**
      * Returns the Verb

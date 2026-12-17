@@ -53,6 +53,7 @@ import fr.paris.lutece.plugins.apimanager.business.subscription.SubscriptionHome
 import fr.paris.lutece.plugins.apimanager.business.subscription.SubscriptionStatusEnum;
 import fr.paris.lutece.plugins.apimanager.service.*;
 import fr.paris.lutece.plugins.apimanager.service.generator.IConfigGeneratorService;
+import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.admin.AccessDeniedException;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
@@ -184,6 +185,7 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
     private static final String INFO_API_ARCHIVED = "apimanager.info.api.archived";
     private static final String INFO_INSTANCE_LINKED = "apimanager.info.api.instanceLinked";
     private static final String INFO_LINK_REMOVED = "apimanager.info.api.linkRemoved";
+    private static final String ERROR_API_OVERLAP = "apimanager.error.api.overlap";
     private static final String ERROR_API_ARCHIVED = "global.status.unpublisherror";
 
     // Errors
@@ -458,10 +460,9 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
             return redirectView(request, VIEW_MANAGE_APIS);
         }
 
-        List<Api> samePathApis = getService().getEntitiesListByIds(getService().getApisByPathAndVersion(_api.getPath()+"/"+_api.getVersion(), _api.getVersion()));
-
-        if(samePathApis != null && !samePathApis.isEmpty()){
-            this.addError("The path " + _api.getPath()+"/"+_api.getVersion()+" is already used by the api " + samePathApis.get(0).getName());
+        // two APIs must not share their routes (LUT-36108, G8): the previous check compared the path column with "<path>/<version>"
+        // and never found anything
+        if (addOverlapError(_api)) {
             return redirectView(request, VIEW_CREATE_API);
         }
 
@@ -1152,7 +1153,7 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
         }
 
         // Check constraints
-        if (!validateBean(_api, VALIDATION_ATTRIBUTES_PREFIX)) {
+        if (!validateBean(_api, VALIDATION_ATTRIBUTES_PREFIX) || addOverlapError(_api)) {
             return redirect(request, VIEW_MODIFY_API, Map.of(PARAMETER_ID_API, _api.getUuid()));
         }
 
@@ -1161,6 +1162,20 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
         resetListId();
 
         return redirectView(request, VIEW_MANAGE_APIS);
+    }
+
+    /**
+     * Adds an error if the routes of the api would overlap those of another api.
+     *
+     * @param api the api
+     * @return true if an error was added
+     */
+    private boolean addOverlapError(final Api api) {
+        return getService().findOverlappingApi(api).map(other -> {
+            addError(I18nService.getLocalizedString(ERROR_API_OVERLAP, new Object[]{ApiService.getRoutePrefix(api), other.getName(),
+                    other.getVersion(), ApiService.getRoutePrefix(other)}, getLocale()));
+            return true;
+        }).orElse(false);
     }
 
     @Action(ACTION_DOWNLOAD_OPENAPI)

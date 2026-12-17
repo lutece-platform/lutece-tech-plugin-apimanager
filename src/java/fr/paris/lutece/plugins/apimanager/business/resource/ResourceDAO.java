@@ -66,8 +66,10 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
     private static final String SQL_QUERY_DELETE = "DELETE FROM apimanager_resource WHERE uuid = ? ";
     private static final String SQL_QUERY_UPDATE = "UPDATE apimanager_resource SET uuid_plan = ?, path = ?, verb = ?, uuid_rewrite_url = ?, matcher_type = ?, name = ?, uuid_environement = ?, uuid_api = ?, status = ? , trace_enabled = ?, request_timeout=? WHERE uuid = ?";
 
-    private static final String SQL_QUERY_SELECTALL = "SELECT uuid, uuid_plan, path, verb, uuid_rewrite_url, matcher_type, name ,uuid_environement,uuid_api,status, trace_enabled, request_timeout FROM apimanager_resource";
+    private static final String SQL_QUERY_SELECTALL = "SELECT uuid, uuid_plan, path, verb, uuid_rewrite_url, matcher_type, name ,uuid_environement,uuid_api,status, trace_enabled, request_timeout, priority FROM apimanager_resource";
     private static final String SQL_QUERY_SELECTALL_ID = "SELECT uuid FROM apimanager_resource";
+    // the priority is only changed on the route order page: the update of a resource keeps it
+    private static final String SQL_QUERY_UPDATE_PRIORITY = "UPDATE apimanager_resource SET priority = ? WHERE uuid = ?";
 
     private static final String SQL_QUERY_SELECTALL_BY_IDS = SQL_QUERY_SELECTALL + " WHERE uuid IN (  ";
     private static final String SQL_QUERY_SELECT_BY_ID = SQL_QUERY_SELECTALL + " WHERE uuid = ?";
@@ -368,6 +370,27 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
 
 
 
+    /**
+     * {@inheritDoc }
+     */
+    @Override
+    public void storePriority( final String strUuid, final Integer nPriority, final Plugin plugin )
+    {
+        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_UPDATE_PRIORITY, plugin ) )
+        {
+            if ( nPriority == null )
+            {
+                daoUtil.setIntNull( 1 );
+            }
+            else
+            {
+                daoUtil.setInt( 1, nPriority );
+            }
+            daoUtil.setString( 2, strUuid );
+            daoUtil.executeUpdate( );
+        }
+    }
+
     @Override
     public void linkInstance(final Resource resource, final String instanceUuid, final Plugin plugin )
     {
@@ -413,7 +436,9 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
         resource.setApi(ApiHome.findByPrimaryKey( daoUtil.getString( nIndex++ )).orElse( null ) );
         resource.setStatus( daoUtil.getString( nIndex++ ) );
         resource.setTraceEnabled( daoUtil.getBoolean( nIndex++ ) );
-        resource.setRequestTimeout( daoUtil.getInt( nIndex ) );
+        resource.setRequestTimeout( daoUtil.getInt( nIndex++ ) );
+        final Object priority = daoUtil.getObject( nIndex );
+        resource.setPriority( priority instanceof Number ? ( (Number) priority ).intValue( ) : null );
 
         resource.setHeaderMatchings( ResourceHeaderMatchingHome
                 .getResourceHeaderMatchingsListByIds( ResourceHeaderMatchingHome.getIdResourceHeaderMatchingsList( Map.of( "uuid_resource", uuidResource ), null, null ) ) );

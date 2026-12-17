@@ -1,0 +1,307 @@
+<div class="apim-plugin container-fluid">
+   <ul class="nav nav-tabs" id="myTab" role="tablist">
+      <li class="nav-item" role="presentation">
+         <a class="nav-link" href="jsp/admin/plugins/apimanager/ManageApis.jsp" role="tab">#i18n{apimanager.manage_apis.viewApi}</a>
+      </li>
+      <li class="nav-item" role="presentation">
+         <a class="nav-link" href="jsp/admin/plugins/apimanager/ManageApis.jsp?view=createApi" role="tab">#i18n{apimanager.manage_apis.createApi}</a>
+      </li>
+      <li class="nav-item" role="presentation">
+         <a class="nav-link active" role="tab" aria-selected="true">#i18n{apimanager.manage_apis.routeOrder}</a>
+      </li>
+   </ul>
+   <div class="tab-content mt-3">
+      <@box>
+      <@boxBody>
+      <@messages infos=infos warnings=warnings errors=errors />
+      <h3>#i18n{apimanager.manage_route_order.title}</h3>
+
+      <form method="get" action="jsp/admin/plugins/apimanager/ManageRouteOrder.jsp" class="row g-2 align-items-end mb-3">
+         <div class="col-auto">
+            <label class="form-label" for="environment_uuid">#i18n{apimanager.manage_route_order.labelEnvironment}</label>
+            <select id="environment_uuid" name="environment_uuid" class="form-select" onchange="this.form.submit()">
+               <#list environment_list as env>
+               <option value="${env.uuid}"<#if environment?? && env.uuid == environment.uuid> selected</#if>>${env.name}</option>
+               </#list>
+            </select>
+         </div>
+         <#if api_list??>
+         <div class="col-auto">
+            <label class="form-label" for="api_uuid">#i18n{apimanager.manage_route_order.labelApi}</label>
+            <select id="api_uuid" name="api_uuid" class="form-select" onchange="this.form.submit()">
+               <option value="">#i18n{apimanager.manage_route_order.allApis}</option>
+               <#list api_list as a>
+               <option value="${a.uuid}"<#if api?? && a.uuid == api.uuid> selected</#if>>${a.name!} ${a.version!}</option>
+               </#list>
+            </select>
+         </div>
+         </#if>
+      </form>
+
+      <p class="text-muted">#i18n{apimanager.manage_route_order.help}</p>
+      <p class="text-muted">#i18n{apimanager.manage_route_order.helpApi}</p>
+
+      <#if environment??>
+      <#if !route_list?has_content>
+      <p>#i18n{apimanager.manage_route_order.noRoute}</p>
+      <#else>
+      <div class="alert alert-warning<#if !(warning_count > 0)> d-none</#if>" id="route-order-warning-alert"><span id="route-order-warning-count">${warning_count}</span> #i18n{apimanager.manage_route_order.warningCount} <span id="route-order-warning-help">#i18n{apimanager.manage_route_order.helpWarnings}</span></div>
+
+      <#-- all the APIs: read only. Two APIs cannot overlap, so the order is changed API by API and never touches another API -->
+      <#assign editable = api??>
+      <#if !editable>
+      <div class="alert alert-info">#i18n{apimanager.manage_route_order.readOnly}</div>
+      </#if>
+      <form method="post" action="jsp/admin/plugins/apimanager/ManageRouteOrder.jsp" id="route-order-form">
+         <input type="hidden" name="action" value="saveRouteOrder">
+         <input type="hidden" name="token" value="${token}">
+         <input type="hidden" name="environment_uuid" value="${environment.uuid}">
+         <#if api??><input type="hidden" name="api_uuid" value="${api.uuid}"></#if>
+         <input type="hidden" name="route_order" id="route_order" value="">
+
+         <#if editable>
+         <div class="d-flex gap-2 mb-2 align-items-center">
+            <button type="submit" class="btn btn-primary" id="route-order-save" disabled>#i18n{apimanager.manage_route_order.buttonSave}</button>
+            <a class="btn btn-secondary" href="jsp/admin/plugins/apimanager/ManageRouteOrder.jsp?environment_uuid=${environment.uuid}<#if api??>&amp;api_uuid=${api.uuid}</#if>">#i18n{apimanager.manage_route_order.buttonCancel}</a>
+            <span class="badge bg-warning text-dark d-none" id="route-order-modified">#i18n{apimanager.manage_route_order.modified}</span>
+         </div>
+         </#if>
+
+         <#-- messages of the warnings computed in the page while the order is changed, same texts as the server ones -->
+         <table class="table table-sm table-hover align-middle" id="route-order-table"
+                data-msg-hidden="#i18n{apimanager.manage_route_order.warning.HIDDEN}"
+                data-msg-maybe-hidden="#i18n{apimanager.manage_route_order.warning.MAYBE_HIDDEN}"
+                data-msg-live="#i18n{apimanager.manage_route_order.helpWarningsLive}">
+            <thead>
+               <tr>
+                  <#if editable><th></th></#if>
+                  <th>#i18n{apimanager.manage_route_order.columnPosition}</th>
+                  <th>#i18n{apimanager.manage_route_order.columnRoute}</th>
+                  <th>#i18n{apimanager.manage_route_order.columnMatcher}</th>
+                  <th>#i18n{apimanager.manage_route_order.columnPriority}</th>
+                  <th>#i18n{apimanager.manage_route_order.columnWarnings}</th>
+                  <#if editable><th>#i18n{apimanager.manage_route_order.columnMove}</th></#if>
+               </tr>
+            </thead>
+            <tbody>
+               <#list route_list as route>
+               <#assign resource = route.resource>
+               <tr<#if editable> draggable="true"</#if> data-uuid="${resource.uuid}" class="route-order-row<#if route.warnings?has_content> table-warning</#if>"
+                   data-name="${resource.name!}" data-matcher="${resource.matcherType!}" data-verb="<#if resource.verb??>${resource.verb}</#if>"
+                   data-path="${route.path}" data-prefix="${route.literalPrefix}" data-headers="${route.headerKeys?join('\n')}">
+                  <#if editable><td class="route-order-handle" title="#i18n{apimanager.manage_route_order.dragHandle}" style="cursor: move">&#8942;&#8942;</td></#if>
+                  <td class="route-order-position">${route.position}</td>
+                  <td>
+                     <strong>${resource.name!}</strong>
+                     <#if resource.api??><span class="text-muted">${resource.api.name!} ${resource.api.version!}</span></#if>
+                     <#if routed_uuids?seq_contains(resource.uuid)>
+                     <span class="badge bg-success">#i18n{apimanager.manage_route_order.labelPublished}</span>
+                     <#else>
+                     <span class="badge bg-secondary">#i18n{apimanager.manage_route_order.labelNotPublished}</span>
+                     </#if>
+                  </td>
+                  <td>
+                     <span class="badge bg-info text-dark">${resource.matcherType!}</span>
+                     <span class="badge bg-light text-dark"><#if resource.verb??>${resource.verb}<#else>#i18n{apimanager.manage_route_order.labelAnyMethod}</#if></span>
+                     <code>${route.path}</code>
+                     <#list resource.headerMatchings as header>
+                     <br><small class="text-muted">${header.name!} ${header.type!} ${header.value!}</small>
+                     </#list>
+                  </td>
+                  <td>
+                     ${route.priority?c}
+                     <#if route.forced>
+                     <span class="badge bg-warning text-dark">#i18n{apimanager.manage_route_order.labelForced}</span>
+                     <br><small class="text-muted">#i18n{apimanager.manage_route_order.labelComputed} ${route.automaticPriority?c}</small>
+                     <#else>
+                     <span class="badge bg-light text-dark">#i18n{apimanager.manage_route_order.labelAuto}</span>
+                     </#if>
+                  </td>
+                  <td class="route-order-warnings">
+                     <#list warning_messages[resource.uuid] as message>
+                     <div class="small">&#9888; ${message}</div>
+                     </#list>
+                  </td>
+                  <#if editable>
+                  <td class="text-nowrap">
+                     <button type="button" class="btn btn-sm btn-outline-secondary route-order-up" title="#i18n{apimanager.manage_route_order.moveUp}" aria-label="#i18n{apimanager.manage_route_order.moveUp}">&#9650;</button>
+                     <button type="button" class="btn btn-sm btn-outline-secondary route-order-down" title="#i18n{apimanager.manage_route_order.moveDown}" aria-label="#i18n{apimanager.manage_route_order.moveDown}">&#9660;</button>
+                  </td>
+                  </#if>
+               </tr>
+               </#list>
+            </tbody>
+         </table>
+      </form>
+
+      <#if editable>
+      <a class="btn btn-outline-danger" href="jsp/admin/plugins/apimanager/ManageRouteOrder.jsp?action=confirmResetRouteOrder&amp;environment_uuid=${environment.uuid}&amp;api_uuid=${api.uuid}">#i18n{apimanager.manage_route_order.buttonReset}</a>
+      </#if>
+      </#if>
+      </#if>
+      </@boxBody>
+      </@box>
+   </div>
+</div>
+
+<script>
+( function( ) {
+   var table = document.getElementById( 'route-order-table' );
+   if ( !table || !document.getElementById( 'route-order-save' ) ) {
+      return;
+   }
+   var body = table.tBodies[0];
+   var save = document.getElementById( 'route-order-save' );
+   var modified = document.getElementById( 'route-order-modified' );
+   var field = document.getElementById( 'route_order' );
+   var initial = currentOrder( );
+   var alertBox = document.getElementById( 'route-order-warning-alert' );
+   var alertCount = document.getElementById( 'route-order-warning-count' );
+   var alertHelp = document.getElementById( 'route-order-warning-help' );
+   var savedHelp = alertHelp.textContent;
+   var savedCount = alertCount.textContent;
+   // warnings of the saved order, given by the server (they include the routes with the same priority)
+   var savedWarnings = {};
+   rows( ).forEach( function( row ) {
+      savedWarnings[row.getAttribute( 'data-uuid' )] = row.querySelector( '.route-order-warnings' ).innerHTML;
+   } );
+
+   function message( key, position, name ) {
+      // texts of the i18n files: MessageFormat doubles the quotes
+      return table.getAttribute( key ).replace( /''/g, "'" ).replace( '{0}', position ).replace( '{1}', name );
+   }
+
+   function headers( row ) {
+      var value = row.getAttribute( 'data-headers' );
+      return value ? value.split( '\n' ) : [];
+   }
+
+   // same rules as RouteOrderService.mayHide: can the route tested first take the requests of the second one?
+   function mayHide( first, second ) {
+      var secondHeaders = headers( second );
+      if ( !headers( first ).every( function( h ) { return secondHeaders.indexOf( h ) >= 0; } ) ) {
+         return null;
+      }
+      var secondType = second.getAttribute( 'data-matcher' );
+      var secondPath = secondType === 'REGEX' ? second.getAttribute( 'data-prefix' ) : second.getAttribute( 'data-path' );
+      var firstPath = first.getAttribute( 'data-path' );
+      switch ( first.getAttribute( 'data-matcher' ) ) {
+         case 'EXACT':
+            return secondType === 'EXACT' && firstPath === second.getAttribute( 'data-path' ) ? 'msg-hidden' : null;
+         case 'STARTS_WITH':
+            return secondPath.indexOf( firstPath ) === 0 ? ( secondType === 'REGEX' ? 'msg-maybe-hidden' : 'msg-hidden' ) : null;
+         case 'REGEX':
+            try {
+               return new RegExp( firstPath ).test( secondPath ) ? 'msg-maybe-hidden' : null;
+            } catch ( e ) {
+               return null;
+            }
+         default:
+            return null;
+      }
+   }
+
+   function sameMethod( first, second ) {
+      var a = first.getAttribute( 'data-verb' ), b = second.getAttribute( 'data-verb' );
+      return !a || !b || a === b;
+   }
+
+   // warnings of the order shown: the saved ones while it is unchanged, otherwise computed here
+   function refreshWarnings( changed ) {
+      var all = rows( ), count = 0;
+      all.forEach( function( row, j ) {
+         var cell = row.querySelector( '.route-order-warnings' );
+         if ( !changed ) {
+            cell.innerHTML = savedWarnings[row.getAttribute( 'data-uuid' )];
+         } else {
+            cell.innerHTML = '';
+            for ( var i = 0; i < j; i++ ) {
+               var kind = sameMethod( all[i], row ) ? mayHide( all[i], row ) : null;
+               if ( kind ) {
+                  var div = document.createElement( 'div' );
+                  div.className = 'small';
+                  div.textContent = '\u26A0 ' + message( 'data-' + kind, i + 1, all[i].getAttribute( 'data-name' ) );
+                  cell.appendChild( div );
+               }
+            }
+         }
+         var warned = cell.children.length > 0;
+         row.classList.toggle( 'table-warning', warned );
+         count += cell.children.length;
+      } );
+      alertCount.textContent = changed ? count : savedCount;
+      alertHelp.textContent = changed ? table.getAttribute( 'data-msg-live' ) : savedHelp;
+      alertBox.classList.toggle( 'd-none', ( changed ? count : parseInt( savedCount, 10 ) ) === 0 );
+   }
+   var dragged = null;
+
+   function rows( ) {
+      return Array.prototype.slice.call( body.querySelectorAll( 'tr.route-order-row' ) );
+   }
+
+   function currentOrder( ) {
+      return rows( ).map( function( row ) { return row.getAttribute( 'data-uuid' ); } ).join( ',' );
+   }
+
+   // positions renumbered, save button enabled only when the order differs from the saved one
+   function refresh( ) {
+      rows( ).forEach( function( row, index ) {
+         row.querySelector( '.route-order-position' ).textContent = index + 1;
+      } );
+      var order = currentOrder( );
+      field.value = order;
+      var changed = order !== initial;
+      save.disabled = !changed;
+      modified.classList.toggle( 'd-none', !changed );
+      refreshWarnings( changed );
+   }
+
+   body.addEventListener( 'click', function( event ) {
+      var button = event.target.closest( 'button' );
+      if ( !button ) {
+         return;
+      }
+      var row = button.closest( 'tr' );
+      if ( button.classList.contains( 'route-order-up' ) && row.previousElementSibling ) {
+         body.insertBefore( row, row.previousElementSibling );
+      } else if ( button.classList.contains( 'route-order-down' ) && row.nextElementSibling ) {
+         body.insertBefore( row.nextElementSibling, row );
+      }
+      refresh( );
+      button.focus( );
+   } );
+
+   body.addEventListener( 'dragstart', function( event ) {
+      dragged = event.target.closest( 'tr' );
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData( 'text/plain', dragged.getAttribute( 'data-uuid' ) );
+      dragged.classList.add( 'opacity-50' );
+   } );
+
+   body.addEventListener( 'dragover', function( event ) {
+      var target = event.target.closest( 'tr' );
+      if ( !dragged || !target || target === dragged ) {
+         return;
+      }
+      event.preventDefault( );
+      var box = target.getBoundingClientRect( );
+      // upper half: before the row, lower half: after it
+      var before = event.clientY < box.top + box.height / 2 ? target : target.nextElementSibling;
+      if ( before !== dragged && before !== dragged.nextElementSibling ) {
+         body.insertBefore( dragged, before );
+         // ranks and warnings follow the row while it is dragged
+         refresh( );
+      }
+   } );
+
+   body.addEventListener( 'dragend', function( ) {
+      if ( dragged ) {
+         dragged.classList.remove( 'opacity-50' );
+      }
+      dragged = null;
+      refresh( );
+   } );
+
+   document.getElementById( 'route-order-form' ).addEventListener( 'submit', refresh );
+} )( );
+</script>

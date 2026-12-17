@@ -60,5 +60,17 @@ public interface IResourceDAO extends IDAO<Resource>
      *            the instance UUID
      */
     void linkInstance(Resource resource, String instanceUuid, Plugin plugin );
+
+    /**
+     * Updates the priority of the route of a resource, and nothing else
+     *
+     * @param strUuid
+     *            the resource uuid
+     * @param nPriority
+     *            the priority, or null to compute it from the matcher
+     * @param plugin
+     *            the plugin
+     */
+    void storePriority( String strUuid, Integer nPriority, Plugin plugin );
     void removeInstanceLinks(Resource resource, Plugin plugin );
 }

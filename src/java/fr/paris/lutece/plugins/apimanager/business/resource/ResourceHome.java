@@ -89,6 +89,19 @@ public final class ResourceHome
     }
 
     /**
+     * Updates the priority of the route of a resource, and nothing else
+     *
+     * @param strUuid
+     *            the resource uuid
+     * @param nPriority
+     *            the priority, or null to compute it from the matcher
+     */
+    public static void updatePriority( String strUuid, Integer nPriority )
+    {
+        _dao.storePriority( strUuid, nPriority, _plugin );
+    }
+
+    /**
      * Remove the resource whose identifier is specified in parameter
      * 
      * @param nKey
