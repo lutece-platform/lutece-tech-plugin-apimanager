@@ -37,8 +37,11 @@ import fr.paris.lutece.plugins.apimanager.business.history.HistoryTypeEnum;
 import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
 import fr.paris.lutece.plugins.apimanager.business.subscription.SubscriptionHome;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class SubscriptionService extends AbstractService<Subscription>
 {
@@ -101,6 +104,26 @@ public class SubscriptionService extends AbstractService<Subscription>
     public List<String> getIdSubscriptionsByResource(final String resourceUuid)
     {
         return SubscriptionHome.getIdSubscriptionsByResource( resourceUuid);
+    }
+
+    /**
+     * Returns the active subscriptions to the given resources: neither the subscription nor its client is archived. Archiving a client
+     * archives its subscriptions and is final: the archived ones are kept for the history only.
+     *
+     * @param resourceUuids
+     *            the uuids of the resources
+     * @return the active subscriptions, empty if none
+     */
+    public List<Subscription> getActiveSubscriptionsByResources( final Collection<String> resourceUuids )
+    {
+        final List<String> ids = resourceUuids.stream( ).flatMap( uuid -> getIdSubscriptionsByResource( uuid ).stream( ) ).collect( Collectors.toList( ) );
+        if ( ids.isEmpty( ) )
+        {
+            return new ArrayList<>( );
+        }
+        return getEntitiesListByIds( ids ).stream( )
+                .filter( subscription -> !subscription.getArchived( ) && ( subscription.getClient( ) == null || !subscription.getClient( ).getArchived( ) ) )
+                .collect( Collectors.toList( ) );
     }
 
     public List<String> getIdSubscriptionsByClient(final String clientUuid)

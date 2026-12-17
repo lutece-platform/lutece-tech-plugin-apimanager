@@ -42,6 +42,7 @@ import fr.paris.lutece.plugins.apimanager.business.plan.PlanHome;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanOauthConfiguration;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanStatusEnum;
 import fr.paris.lutece.plugins.apimanager.business.resource.Resource;
+import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
 import fr.paris.lutece.plugins.apimanager.service.PlanService;
 import fr.paris.lutece.plugins.apimanager.service.ResourceService;
 import fr.paris.lutece.plugins.apimanager.service.generator.IConfigGeneratorService;
@@ -71,6 +72,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import static fr.paris.lutece.plugins.apimanager.web.right.Constants.RIGHT_MANAGEPLANS;
@@ -120,6 +122,7 @@ public class PlanJspBean extends AbstractJspBean<String, Plan>
 
     // Properties
     private static final String MESSAGE_CONFIRM_REMOVE_PLAN = "apimanager.message.confirmRemovePlan";
+    private static final String MESSAGE_PLAN_ACTIVE_SUBSCRIPTIONS = "apimanager.error.plan.activeSubscriptions";
     private static final String HEADER_MATCHING_TYPE_VALUES = "apimanager.plan.headermatching.type.values";
 
     private static final String TEMPLATE_PREFIX = "apimanager.plan.template.";
@@ -394,6 +397,15 @@ public class PlanJspBean extends AbstractJspBean<String, Plan>
     public String getConfirmRemovePlan( HttpServletRequest request )
     {
         String uuid = request.getParameter( PARAMETER_ID_PLAN );
+
+        // a plan whose resources still have active subscriptions cannot be deleted: stop message instead of the confirmation
+        final List<Subscription> activeSubscriptions = getService( ).getActiveSubscriptions( uuid );
+        if ( !activeSubscriptions.isEmpty( ) )
+        {
+            return redirect( request, AdminMessageService.getMessageUrl( request, MESSAGE_PLAN_ACTIVE_SUBSCRIPTIONS,
+                    activeSubscriptionsArgs( activeSubscriptions ), AdminMessage.TYPE_STOP ) );
+        }
+
         UrlItem url = new UrlItem( getActionUrl( ACTION_REMOVE_PLAN ) );
         url.addParameter( PARAMETER_ID_PLAN, uuid );
 
@@ -415,6 +427,15 @@ public class PlanJspBean extends AbstractJspBean<String, Plan>
         final String uuid = request.getParameter( PARAMETER_ID_PLAN );
         _plan = PlanHome.findByPrimaryKey( uuid ).orElseThrow( ( ) -> new AppException( ERROR_RESOURCE_NOT_FOUND ) );
 
+        // checked again here: a subscription may have been added since the confirmation. Same stop message: the plan list page
+        // does not show the errors added before a redirect (its model is built twice)
+        final List<Subscription> activeSubscriptions = getService( ).getActiveSubscriptions( uuid );
+        if ( !activeSubscriptions.isEmpty( ) )
+        {
+            return redirect( request, AdminMessageService.getMessageUrl( request, MESSAGE_PLAN_ACTIVE_SUBSCRIPTIONS,
+                    activeSubscriptionsArgs( activeSubscriptions ), AdminMessage.TYPE_STOP ) );
+        }
+
         // DELETE PUBLISHED CONFIG
    /*  SubscriptionService.getInstance( ).getIdEntitiesList( Map.of( "uuid_plan", uuid ) ).forEach( subscriptionUuid -> {
             // Delete the subscriptions to this plan, if any
@@ -432,6 +453,25 @@ public class PlanJspBean extends AbstractJspBean<String, Plan>
         resetListId( );
 
         return redirect( request, "ManagePlans.jsp?infoMsg=" + INFO_PLAN_REMOVED );
+    }
+
+    /**
+     * Arguments of the message refusing the deletion of a plan: the number of active subscriptions, and where they are
+     * ("API / resource : count", sorted).
+     *
+     * @param activeSubscriptions
+     *            the active subscriptions to the resources of the plan
+     * @return the message arguments
+     */
+    private static Object[] activeSubscriptionsArgs( final List<Subscription> activeSubscriptions )
+    {
+        final String where = activeSubscriptions.stream( )
+                .collect( Collectors.groupingBy(
+                        subscription -> ( subscription.getApi( ) != null ? subscription.getApi( ).getName( ) : "?" ) + " / "
+                                + ( subscription.getResource( ) != null ? subscription.getResource( ).getName( ) : "?" ),
+                        TreeMap::new, Collectors.counting( ) ) )
+                .entrySet( ).stream( ).map( entry -> entry.getKey( ) + " : " + entry.getValue( ) ).collect( Collectors.joining( ", " ) );
+        return new Object[] { activeSubscriptions.size( ), where };
     }
 
     /**

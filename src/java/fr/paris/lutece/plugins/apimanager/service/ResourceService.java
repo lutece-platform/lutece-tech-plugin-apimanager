@@ -78,16 +78,21 @@ public class ResourceService extends AbstractService<Resource> {
         this.addNewHistory(entity.getUuid(), HistoryTypeEnum.UPDATE, user, "RESOURCE "+ entity.getName());
     }
 
+    /**
+     * Deletes a resource with its subscriptions, active ones included: the callers decide before whether that is allowed (a plan with
+     * active subscriptions cannot be deleted, see {@link PlanService#getActiveSubscriptions(String)}).
+     */
     @Override
     public void delete(final String uuid, final String user) {
         ResourceHome.findByPrimaryKey(uuid).ifPresent(resource -> {
+            // the subscriptions and the header matchings reference the resource: removed first, or the database refuses the deletion
+            SubscriptionService.getInstance().getIdSubscriptionsByResource(uuid).forEach(id -> SubscriptionService.getInstance().delete(id, user));
+            ResourceHeaderMatchingHome.getIdResourceHeaderMatchingsList(Map.of("uuid_resource", uuid), null, null).forEach(ResourceHeaderMatchingHome::remove);
+
             ResourceHome.remove(uuid);
 
+            // the resource references its rewrite rule: removed after it
             Optional.ofNullable(resource.getRewriteUrl()).ifPresent(ru -> ResourceRewriteUrlHome.remove(ru.getUuid()));
-
-
-            // Delete header matching
-            ResourceHeaderMatchingHome.getIdResourceHeaderMatchingsList(Map.of("uuid_resource", uuid), null, null).forEach(ResourceHeaderMatchingHome::remove);
 
             this.addNewHistory(uuid, HistoryTypeEnum.DELETE, user, "RESOURCE "+ resource.getName());
         });

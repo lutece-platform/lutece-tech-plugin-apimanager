@@ -39,6 +39,8 @@ import fr.paris.lutece.plugins.apimanager.business.plan.Plan;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanHome;
 import fr.paris.lutece.plugins.apimanager.business.plan.PlanOauthConfigurationHome;
 import fr.paris.lutece.plugins.apimanager.business.resource.ResourceHome;
+import fr.paris.lutece.plugins.apimanager.business.subscription.Subscription;
+import fr.paris.lutece.portal.service.util.AppException;
 
 import java.util.HashSet;
 import java.util.List;
@@ -83,9 +85,30 @@ public class PlanService extends AbstractService<Plan>
         this.addNewHistory( entity.getUuid( ), HistoryTypeEnum.UPDATE, user,  "PLAN " + entity.getName( ) );
     }
 
+    /**
+     * Returns the active subscriptions to the resources of a plan, whatever their API: while there are some, the plan cannot be deleted.
+     *
+     * @param planUuid
+     *            the uuid of the plan
+     * @return the active subscriptions, empty if none
+     */
+    public List<Subscription> getActiveSubscriptions( final String planUuid )
+    {
+        return SubscriptionService.getInstance( )
+                .getActiveSubscriptionsByResources( ResourceService.getInstance( ).getIdEntitiesList( Map.of( "uuid_plan", planUuid ) ) );
+    }
+
+    /**
+     * Deletes a plan with its resources and their archived subscriptions. Refused while a resource of the plan has an active
+     * subscription: deleting the plan would silently remove the access of the subscribed clients, on every API using it.
+     */
     @Override
     public void delete( final String uuid, final String user )
     {
+        if ( !getActiveSubscriptions( uuid ).isEmpty( ) )
+        {
+            throw new AppException( "The plan " + uuid + " still has active subscriptions, it cannot be deleted" );
+        }
         PlanHome.findByPrimaryKey( uuid ).ifPresent( plan -> {
             // Delete resources; the routes stay published until the update action of the operations page removes them
             final Set<String> apiUuids = new HashSet<>( );
