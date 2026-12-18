@@ -1,0 +1,200 @@
+<div class="apim-plugin container-fluid">
+   <ul class="nav nav-tabs" role="tablist">
+      <li class="nav-item" role="presentation">
+         <a class="nav-link" href="jsp/admin/plugins/apimanager/ManageApis.jsp" role="tab">#i18n{apimanager.manage_apis.viewApi}</a>
+      </li>
+      <li class="nav-item" role="presentation">
+         <a class="nav-link" href="jsp/admin/plugins/apimanager/ManageApis.jsp?view=createApi" role="tab">#i18n{apimanager.manage_apis.createApi}</a>
+      </li>
+      <li class="nav-item" role="presentation">
+         <a class="nav-link" href="jsp/admin/plugins/apimanager/ManageRouteOrder.jsp" role="tab">#i18n{apimanager.manage_apis.routeOrder}</a>
+      </li>
+      <li class="nav-item" role="presentation">
+         <a class="nav-link active" role="tab" aria-selected="true">#i18n{apimanager.manage_apis.openApiImport}</a>
+      </li>
+   </ul>
+   <div class="tab-content mt-3">
+      <@box>
+      <@boxBody>
+      <@messages infos=infos warnings=warnings errors=errors />
+      <h3>#i18n{apimanager.manage_openapi_import.title}</h3>
+      <p class="text-muted">#i18n{apimanager.manage_openapi_import.help}</p>
+
+      <#-- 1. environment and API -->
+      <form method="get" action="jsp/admin/plugins/apimanager/ManageOpenApiImport.jsp" class="row g-2 align-items-end mb-3">
+         <div class="col-auto">
+            <label class="form-label" for="environment_uuid">#i18n{apimanager.manage_route_order.labelEnvironment}</label>
+            <select id="environment_uuid" name="environment_uuid" class="form-select" onchange="this.form.submit()">
+               <option value=""></option>
+               <#list environment_list as env>
+               <option value="${env.uuid}"<#if environment?? && env.uuid == environment.uuid> selected</#if>>${env.name}</option>
+               </#list>
+            </select>
+         </div>
+         <div class="col-auto">
+            <label class="form-label" for="api_uuid">#i18n{apimanager.manage_route_order.labelApi}</label>
+            <select id="api_uuid" name="api_uuid" class="form-select" onchange="this.form.submit()">
+               <option value=""></option>
+               <#list api_list as a>
+               <option value="${a.uuid}"<#if api?? && a.uuid == api.uuid> selected</#if>>${a.name!} ${a.version!}</option>
+               </#list>
+            </select>
+         </div>
+      </form>
+
+      <#if environment?? && api??>
+      <#-- 2. the spec -->
+      <form method="post" action="jsp/admin/plugins/apimanager/ManageOpenApiImport.jsp" enctype="multipart/form-data" class="row g-2 align-items-end mb-4">
+         <input type="hidden" name="action" value="analyzeOpenApi">
+         <input type="hidden" name="environment_uuid" value="${environment.uuid}">
+         <input type="hidden" name="api_uuid" value="${api.uuid}">
+         <div class="col-auto">
+            <label class="form-label" for="openapi_file">#i18n{apimanager.manage_openapi_import.labelFile}</label>
+            <input type="file" id="openapi_file" name="openapi_file" accept=".json,application/json" class="form-control">
+            <small class="form-text text-muted"><#if stored_spec>#i18n{apimanager.manage_openapi_import.helpStoredSpec}<#else>#i18n{apimanager.manage_openapi_import.helpNoStoredSpec}</#if></small>
+         </div>
+         <div class="col-auto">
+            <label class="form-label" for="base_path">#i18n{apimanager.manage_openapi_import.labelBasePath}</label>
+            <input type="text" id="base_path" name="base_path" value="${base_path!}" class="form-control" placeholder="/platform/agent/api">
+            <small class="form-text text-muted">#i18n{apimanager.manage_openapi_import.helpBasePath}</small>
+         </div>
+         <div class="col-auto">
+            <button type="submit" class="btn btn-primary">#i18n{apimanager.manage_openapi_import.buttonAnalyze}</button>
+         </div>
+      </form>
+
+      <#if analysis??>
+      <#-- 3. what the configuration does with each operation of the spec -->
+      <h4>#i18n{apimanager.manage_openapi_import.titleAnalysis}</h4>
+      <p class="text-muted">#i18n{apimanager.manage_openapi_import.helpAnalysis} <code>${api.path!}/${api.version!}/</code> &rarr; <code>${backend_base_path}</code></p>
+      <p>
+         <#list status_counts?keys as k><#if (status_counts[k] > 0)><span class="badge <#if k == 'SERVED'>bg-success<#elseif k == 'MULTIPLE'>bg-info<#else>bg-warning text-dark</#if> me-1">${status_labels[k]} : ${status_counts[k]}</span></#if></#list>
+      </p>
+      <#if import_warnings?has_content>
+      <div class="alert alert-warning"><ul class="mb-0"><#list import_warnings as w><li>${w}</li></#list></ul></div>
+      </#if>
+      <table class="table table-sm align-middle" id="openapi-analysis">
+         <thead><tr><th>#i18n{apimanager.manage_openapi_import.columnOperation}</th><th>#i18n{apimanager.manage_openapi_import.columnStatus}</th><th>#i18n{apimanager.manage_openapi_import.columnRoute}</th><th>#i18n{apimanager.manage_openapi_import.columnDetail}</th></tr></thead>
+         <tbody>
+         <#list analysis.results as r>
+         <tr data-status="${r.status.name()}">
+            <td><span class="badge bg-light text-dark">${r.operation.method}</span> <code>${r.operation.path}</code><#if r.operation.sse> <span class="badge bg-info">SSE</span></#if></td>
+            <td><span class="badge <#if r.status.name() == 'SERVED'>bg-success<#else>bg-warning text-dark</#if>">${status_labels[r.status.name()]}</span></td>
+            <td><#if r.resource??>${r.resource.name!}<#if r.others?has_content> <small class="text-muted">(+ <#list r.others as o>${o.name!}<#sep>, </#list>)</small></#if></#if></td>
+            <td><#if r.status.name() == 'WRONG_BACKEND'><code>${r.sentPath!}</code> &ne; <code>${r.backendPath}</code></#if></td>
+         </tr>
+         </#list>
+         </tbody>
+      </table>
+      <#if analysis.unused?has_content>
+      <div class="alert alert-warning">#i18n{apimanager.manage_openapi_import.unused}
+         <ul class="mb-0"><#list analysis.unused as u><li>${u.name!} : <#if u.verbsAsString?has_content>${u.verbsAsString}</#if> ${u.matcherType!} <code>${u.path!}</code></li></#list></ul>
+      </div>
+      </#if>
+
+      <#if !preview_mode>
+      <#-- 4. choices -->
+      <form method="post" action="jsp/admin/plugins/apimanager/ManageOpenApiImport.jsp" id="openapi-choices">
+         <input type="hidden" name="environment_uuid" value="${environment.uuid}">
+         <input type="hidden" name="api_uuid" value="${api.uuid}">
+
+         <#if missing_verbs?has_content>
+         <h4>#i18n{apimanager.manage_openapi_import.titleMissingVerbs}</h4>
+         <p class="text-muted">#i18n{apimanager.manage_openapi_import.helpMissingVerbs}</p>
+         <#list missing_verbs?keys as key>
+         <#assign first = missing_verbs[key][0]>
+         <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="add_verb_${key?index}" name="add_verb_${key}"<#if add_verbs?seq_contains(key)> checked</#if>>
+            <label class="form-check-label" for="add_verb_${key?index}">#i18n{apimanager.manage_openapi_import.addVerb} <strong>${first.operation.method}</strong> &rarr; ${first.resource.name!} <small class="text-muted">(<#list missing_verbs[key] as r><code>${r.operation.path}</code><#sep>, </#list>)</small></label>
+         </div>
+         </#list>
+         </#if>
+
+         <h4 class="mt-3">#i18n{apimanager.manage_openapi_import.titleProposals}</h4>
+         <#if !proposals?has_content>
+         <p>#i18n{apimanager.manage_openapi_import.noProposal}</p>
+         <#else>
+         <p class="text-muted">#i18n{apimanager.manage_openapi_import.helpProposals}</p>
+         <div class="row g-2 align-items-end mb-2">
+            <div class="col-auto">
+               <label class="form-label" for="prefix">#i18n{apimanager.manage_openapi_import.labelPrefix}</label>
+               <input type="text" id="prefix" name="prefix" class="form-control" placeholder="common">
+               <small class="form-text text-muted">#i18n{apimanager.manage_openapi_import.helpPrefix}</small>
+            </div>
+            <div class="col-auto">
+               <button type="submit" name="action_groupUnderPrefix" class="btn btn-outline-primary">#i18n{apimanager.manage_openapi_import.buttonGroup}</button>
+               <button type="submit" name="action_resetGroups" class="btn btn-outline-secondary">#i18n{apimanager.manage_openapi_import.buttonResetGroups}</button>
+            </div>
+         </div>
+         <table class="table table-sm align-middle" id="openapi-proposals">
+            <thead><tr><th></th><th>#i18n{apimanager.manage_openapi_import.columnRoute}</th><th>#i18n{apimanager.manage_openapi_import.columnMatcher}</th><th>#i18n{apimanager.manage_openapi_import.columnRewrite}</th><th>#i18n{apimanager.manage_openapi_import.columnPlan}</th><th>#i18n{apimanager.manage_openapi_import.columnOperations}</th></tr></thead>
+            <tbody>
+            <#list proposals as p>
+            <#assign i = p?index?c>
+            <tr>
+               <td><input class="form-check-input" type="checkbox" name="proposal_${i}" id="proposal_${i}"<#if selected?seq_contains(i)> checked</#if>></td>
+               <td><label for="proposal_${i}">${p.resource.name}</label><#if p.sse> <span class="badge bg-info">SSE</span></#if></td>
+               <td><#list p.resource.verbs as v><span class="badge bg-light text-dark">${v}</span> </#list>${p.resource.matcherType} <code>${p.resource.path}</code></td>
+               <td><code>${p.resource.rewriteUrl.value}</code> &rarr; <code>${p.resource.rewriteUrl.target}</code></td>
+               <td>
+                  <select name="plan_${i}" class="form-select form-select-sm">
+                     <option value=""></option>
+                     <#list plans as plan>
+                     <option value="${plan.uuid}"<#if (plan_choices[i]!'') == plan.uuid> selected</#if>>${plan.name}<#if plan.clientHttpTemplate??> (${plan.clientHttpTemplate})</#if></option>
+                     </#list>
+                  </select>
+               </td>
+               <td><small><#list p.operations as o>${o.method} <code>${o.path}</code><#sep><br></#list></small></td>
+            </tr>
+            </#list>
+            </tbody>
+         </table>
+         </#if>
+
+         <h4 class="mt-3">#i18n{apimanager.manage_openapi_import.titleInstances}</h4>
+         <#list instance_list as instance>
+         <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" name="instance_uuid" id="instance_${instance?index}" value="${instance.uuid}"<#if instance_uuids?seq_contains(instance.uuid)> checked</#if>>
+            <label class="form-check-label" for="instance_${instance?index}">${instance.name!} <small class="text-muted">${instance.host!}:${instance.port!}</small></label>
+         </div>
+         </#list>
+
+         <div class="mt-3">
+            <button type="submit" name="action_previewImport" class="btn btn-primary">#i18n{apimanager.manage_openapi_import.buttonPreview}</button>
+         </div>
+      </form>
+      <#else>
+      <#-- 5. preview: what will be saved, and the coverage of the result -->
+      <h4>#i18n{apimanager.manage_openapi_import.titlePreview}</h4>
+      <#if preview_new?has_content>
+      <p>#i18n{apimanager.manage_openapi_import.previewNew}</p>
+      <ul><#list preview_new as r><li><strong>${r.name}</strong> : ${r.verbsAsString} ${r.matcherType} <code>${r.path}</code>, #i18n{apimanager.manage_openapi_import.columnPlan} ${(r.plan.name)!}</li></#list></ul>
+      <p>#i18n{apimanager.manage_openapi_import.previewClients} <#if preview_clients?has_content><#list preview_clients as c>${c}<#sep>, </#list><#else>#i18n{apimanager.manage_openapi_import.previewNoClient}</#if></p>
+      </#if>
+      <#if preview_add_verbs?has_content>
+      <p>#i18n{apimanager.manage_openapi_import.previewVerbs}</p>
+      <ul><#list preview_add_verbs?keys as name><li>${name} : + ${preview_add_verbs[name]}</li></#list></ul>
+      </#if>
+      <p>#i18n{apimanager.manage_openapi_import.previewCoverage}
+         <#list preview_counts?keys as k><#if (preview_counts[k] > 0)><span class="badge <#if k == 'SERVED'>bg-success<#elseif k == 'MULTIPLE'>bg-info<#else>bg-warning text-dark</#if> me-1">${status_labels[k]} : ${preview_counts[k]}</span></#if></#list>
+      </p>
+      <#if preview_remaining?has_content>
+      <div class="alert alert-warning">#i18n{apimanager.manage_openapi_import.previewRemaining}
+         <ul class="mb-0"><#list preview_remaining as r><li>${r.operation.method} <code>${r.operation.path}</code> : ${status_labels[r.status.name()]}<#if r.resource??> (${r.resource.name!})</#if></li></#list></ul>
+      </div>
+      </#if>
+      <#if api_published><div class="alert alert-info">#i18n{apimanager.manage_openapi_import.previewPublished}</div></#if>
+      <form method="post" action="jsp/admin/plugins/apimanager/ManageOpenApiImport.jsp" class="d-flex gap-2">
+         <input type="hidden" name="token" value="${token}">
+         <input type="hidden" name="environment_uuid" value="${environment.uuid}">
+         <input type="hidden" name="api_uuid" value="${api.uuid}">
+         <button type="submit" name="action_saveImport" class="btn btn-primary">#i18n{apimanager.manage_openapi_import.buttonSave}</button>
+         <button type="submit" name="action_backToChoices" class="btn btn-secondary">#i18n{apimanager.manage_openapi_import.buttonBack}</button>
+      </form>
+      </#if>
+      </#if>
+      </#if>
+      </@boxBody>
+      </@box>
+   </div>
+</div>
