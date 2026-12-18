@@ -186,6 +186,7 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
     private static final String INFO_INSTANCE_LINKED = "apimanager.info.api.instanceLinked";
     private static final String INFO_LINK_REMOVED = "apimanager.info.api.linkRemoved";
     private static final String ERROR_API_OVERLAP = "apimanager.error.api.overlap";
+    private static final String ERROR_RESOURCE_VERB_REQUIRED = "apimanager.error.resource.verbRequired";
     private static final String ERROR_API_ARCHIVED = "global.status.unpublisherror";
 
     // Errors
@@ -667,6 +668,10 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
 
             if (!SecurityTokenService.getInstance().validate(request, ACTION_CREATE_API)) {
                 throw new AccessDeniedException("Invalid security token");
+            }
+
+            if (addMissingVerbError(_api)) {
+                return getCreateApiStep2(request);
             }
 
             // Check constraints
@@ -1165,6 +1170,31 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
     }
 
     /**
+     * Adds an error for the first resource without any HTTP method checked.
+     *
+     * @param api the api
+     * @return true if an error was added
+     */
+    private boolean addMissingVerbError(final Api api) {
+        if (api.getEnvironementList() == null) {
+            return false;
+        }
+        for (final Environement environement : api.getEnvironementList()) {
+            if (environement.getResourceList() == null) {
+                continue;
+            }
+            for (final Resource resource : environement.getResourceList()) {
+                if (resource.getVerbs().isEmpty()) {
+                    addError(I18nService.getLocalizedString(ERROR_RESOURCE_VERB_REQUIRED,
+                            new Object[]{resource.getName(), resource.getPath(), environement.getName()}, getLocale()));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Adds an error if the routes of the api would overlap those of another api.
      *
      * @param api the api
@@ -1328,9 +1358,10 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
                 populateSubscriptions(currentResource, resourceParams);
 
 
-                String verbName = resourceRequest.getParameter(PARAMETER_VERB_NAME);
-                if (verbName != null)
-                    currentResource.setVerb(ResourceVerbEnum.valueOf(resourceRequest.getParameter(PARAMETER_VERB_NAME)));
+                // several methods may be checked, none leaves the resource without method (refused at the end of step 2)
+                final String[] verbNames = resourceRequest.getParameterValues(PARAMETER_VERB_NAME);
+                currentResource.setVerbs(verbNames == null ? null
+                        : Arrays.stream(verbNames).map(ResourceVerbEnum::valueOf).collect(Collectors.toList()));
 
                 //instances
                 if (resourceRequest.getParameterValues(PARAMETER_UUID_INSTANCES) != null) {
@@ -1491,7 +1522,7 @@ public class ApiJspBean extends AbstractJspBean<String, Api> {
 
                     String[] planResources = envPlanResources.get(envPlanResource);
                     if (planResources != null && planResources.length > 0) {
-                        if (Arrays.stream(planResources).anyMatch(s -> s.equals(resource.getVerb().name() + "|" + resource.getPath()))) {
+                        if (Arrays.stream(planResources).anyMatch(s -> s.equals(resource.getVerbsAsString() + "|" + resource.getPath()))) {
                             Plan currentPlan = plans.stream().filter(plan -> plan.getUuid().replace(" ", "").equals(envPlanResource.replace(PARAMETER_PLAN_RESOURCES, ""))).findFirst().orElse(null);
                             if (currentPlan != null) {
                                 resource.setPlan(currentPlan);

@@ -44,7 +44,10 @@ import javax.validation.constraints.Pattern;
 import javax.validation.constraints.Size;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -64,7 +67,8 @@ public class Resource implements Serializable
     @Size( max = 255, message = "#i18n{apimanager.validation.resource.Path.size}" )
     private String _strPath;
 
-    private ResourceVerbEnum _verb;
+    // HTTP methods of the route, generated as one METHOD matcher ("GET,POST"); empty = any method (legacy rows only)
+    private EnumSet<ResourceVerbEnum> _verbs = EnumSet.noneOf( ResourceVerbEnum.class );
 
     private String _strMatcherType;
     private String _strStatus;
@@ -101,7 +105,7 @@ public class Resource implements Serializable
         this.setHeaderMatchings(resource.getHeaderMatchings() );
         this.setInstances(resource.getInstances());
         this.setPath(resource.getPath());
-        this.setVerb(resource.getVerb());
+        this.setVerbs(resource.getVerbs());
         this.setName(resource.getName());
         this.setRequestTimeout(resource.getRequestTimeout());
         this.setStatus(resource.getStatus());
@@ -340,24 +344,96 @@ public class Resource implements Serializable
         _nPriority = nPriority;
     }
     /**
-     * Returns the Verb
-     * 
-     * @return The Verb
+     * Returns the HTTP methods of the resource, in the order of {@link ResourceVerbEnum}
+     *
+     * @return the methods, empty for any method
      */
-    public ResourceVerbEnum getVerb( )
+    public Set<ResourceVerbEnum> getVerbs( )
     {
-        return _verb;
+        return _verbs;
     }
 
     /**
-     * Sets the Verb
-     * 
-     * @param verb
-     *            The Verb
+     * Sets the HTTP methods of the resource
+     *
+     * @param verbs
+     *            the methods, null or empty for none
      */
-    public void setVerb( ResourceVerbEnum verb )
+    public void setVerbs( Collection<ResourceVerbEnum> verbs )
     {
-        _verb = verb;
+        _verbs = verbs == null || verbs.isEmpty( ) ? EnumSet.noneOf( ResourceVerbEnum.class ) : EnumSet.copyOf( verbs );
+    }
+
+    /**
+     * Returns the HTTP methods as stored and generated: names in the order of {@link ResourceVerbEnum}, separated by commas
+     *
+     * @return the methods, like "GET,POST", empty for any method
+     */
+    public String getVerbsAsString( )
+    {
+        return _verbs.stream( ).map( Enum::name ).collect( Collectors.joining( "," ) );
+    }
+
+    /**
+     * Sets the HTTP methods from their stored form
+     *
+     * @param strVerbs
+     *            names separated by commas, blanks ignored, null or empty for none
+     * @throws IllegalArgumentException
+     *             if a name is not a {@link ResourceVerbEnum}
+     */
+    public void setVerbsAsString( String strVerbs )
+    {
+        _verbs = parseVerbs( strVerbs );
+    }
+
+    /**
+     * Tells whether the resource accepts a method
+     *
+     * @param strVerb
+     *            the method name
+     * @return true if the method is one of the resource
+     */
+    public boolean hasVerb( String strVerb )
+    {
+        return _verbs.stream( ).anyMatch( verb -> verb.name( ).equals( strVerb ) );
+    }
+
+    /**
+     * Tells whether a request could match both resources by its method: they share a method, or one accepts any method
+     *
+     * @param other
+     *            the other resource
+     * @return true if one method at least is common
+     */
+    public boolean hasCommonVerb( Resource other )
+    {
+        return _verbs.isEmpty( ) || other.getVerbs( ).isEmpty( ) || other.getVerbs( ).stream( ).anyMatch( _verbs::contains );
+    }
+
+    /**
+     * Parses methods from their stored form
+     *
+     * @param strVerbs
+     *            names separated by commas, blanks ignored, null or empty for none
+     * @return the methods
+     * @throws IllegalArgumentException
+     *             if a name is not a {@link ResourceVerbEnum}
+     */
+    public static EnumSet<ResourceVerbEnum> parseVerbs( String strVerbs )
+    {
+        final EnumSet<ResourceVerbEnum> verbs = EnumSet.noneOf( ResourceVerbEnum.class );
+        if ( strVerbs != null )
+        {
+            for ( final String strVerb : strVerbs.split( "," ) )
+            {
+                if ( !strVerb.isBlank( ) )
+                {
+                    verbs.add( ResourceVerbEnum.valueOf( strVerb.trim( ) ) );
+                }
+            }
+        }
+        return verbs;
     }
 
     /**

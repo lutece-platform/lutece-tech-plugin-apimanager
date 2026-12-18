@@ -138,9 +138,9 @@
                                              <select id="environement-${environment.uuid}-plan-${plan.uuid}-resources" name="environement-${environment.uuid}-plan-${plan.uuid}-resources" multiple onchange="selectionChange(this)" required class="form-select" data-placeholder="Choose anything" >
                                                 <#list environment.resourceList as resource>
                                                 <#if resource.plan?? && resource.plan.uuid == plan.uuid >
-                                                <option value="${resource.verb.name()}|${resource.path}" id="environement-${environment.uuid}-plan-${plan.uuid}-${resource.name}-${resource.verb.name()}${resource.path}" selected>${resource.name} - ${resource.verb.name()} - ${resource.path}</option>
+                                                <option value="${resource.verbsAsString}|${resource.path}" id="environement-${environment.uuid}-plan-${plan.uuid}-${resource.name}-${resource.verbsAsString}${resource.path}" selected>${resource.name} - ${resource.verbsAsString} - ${resource.path}</option>
                                                 <#else>
-                                                <option value="${resource.verb.name()}|${resource.path}" id="environement-${environment.uuid}-plan-${plan.uuid}-${resource.name}-${resource.verb.name()}${resource.path}">${resource.name} - ${resource.verb.name()} - ${resource.path}</option>
+                                                <option value="${resource.verbsAsString}|${resource.path}" id="environement-${environment.uuid}-plan-${plan.uuid}-${resource.name}-${resource.verbsAsString}${resource.path}">${resource.name} - ${resource.verbsAsString} - ${resource.path}</option>
                                                 </#if>
                                                 </#list>
                                              </select>

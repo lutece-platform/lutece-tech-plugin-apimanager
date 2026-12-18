@@ -87,7 +87,7 @@
                <#list route_list as route>
                <#assign resource = route.resource>
                <tr<#if editable> draggable="true"</#if> data-uuid="${resource.uuid}" class="route-order-row<#if route.warnings?has_content> table-warning</#if>"
-                   data-name="${resource.name!}" data-matcher="${resource.matcherType!}" data-verb="<#if resource.verb??>${resource.verb}</#if>"
+                   data-name="${resource.name!}" data-matcher="${resource.matcherType!}" data-verb="${resource.verbsAsString}"
                    data-path="${route.path}" data-prefix="${route.literalPrefix}" data-headers="${route.headerKeys?join('\n')}">
                   <#if editable><td class="route-order-handle" title="#i18n{apimanager.manage_route_order.dragHandle}" style="cursor: move">&#8942;&#8942;</td></#if>
                   <td class="route-order-position">${route.position}</td>
@@ -102,7 +102,7 @@
                   </td>
                   <td>
                      <span class="badge bg-info text-dark">${resource.matcherType!}</span>
-                     <span class="badge bg-light text-dark"><#if resource.verb??>${resource.verb}<#else>#i18n{apimanager.manage_route_order.labelAnyMethod}</#if></span>
+                     <#if resource.verbs?has_content><#list resource.verbs as verb><span class="badge bg-light text-dark">${verb}</span> </#list><#else><span class="badge bg-light text-dark">#i18n{apimanager.manage_route_order.labelAnyMethod}</span></#if>
                      <code>${route.path}</code>
                      <#list resource.headerMatchings as header>
                      <br><small class="text-muted">${header.name!} ${header.type!} ${header.value!}</small>
@@ -201,9 +201,14 @@
       }
    }
 
+   // one method at least in common ("GET,POST" and "POST"), or one route accepts any method (empty)
    function sameMethod( first, second ) {
       var a = first.getAttribute( 'data-verb' ), b = second.getAttribute( 'data-verb' );
-      return !a || !b || a === b;
+      if ( !a || !b ) {
+         return true;
+      }
+      var others = b.split( ',' );
+      return a.split( ',' ).some( function( verb ) { return others.indexOf( verb ) >= 0; } );
    }
 
    // warnings of the order shown: the saved ones while it is unchanged, otherwise computed here

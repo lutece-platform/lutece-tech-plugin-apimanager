@@ -116,7 +116,7 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
             daoUtil.setString( nIndex++, uuid );
             daoUtil.setString( nIndex++, resource.getPlan( ) != null ? resource.getPlan( ).getUuid( ) : null );
             daoUtil.setString( nIndex++, resource.getPath( ) );
-            daoUtil.setString( nIndex++, resource.getVerb( ).name( ) );
+            daoUtil.setString( nIndex++, resource.getVerbsAsString( ) );
             daoUtil.setString( nIndex++, resource.getRewriteUrl( ) != null ? resource.getRewriteUrl( ).getUuid( ) : null );
             daoUtil.setString( nIndex++, resource.getMatcherType( ) );
             daoUtil.setString( nIndex++, resource.getName( ) );
@@ -190,7 +190,7 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
 
             daoUtil.setString( nIndex++, resource.getPlan( ) != null ? resource.getPlan( ).getUuid( ) : null );
             daoUtil.setString( nIndex++, resource.getPath( ) );
-            daoUtil.setString( nIndex++, resource.getVerb( ).name( ) );
+            daoUtil.setString( nIndex++, resource.getVerbsAsString( ) );
             daoUtil.setString( nIndex++, resource.getRewriteUrl( ) != null ? resource.getRewriteUrl( ).getUuid( ) : null );
             daoUtil.setString( nIndex++, resource.getMatcherType( ) );
             daoUtil.setString( nIndex++, resource.getName( ) );
@@ -427,8 +427,7 @@ public final class ResourceDAO extends AbstractFilterDao implements IResourceDAO
         resource.setUuid( uuidResource );
         resource.setPlan( PlanHome.findByPrimaryKey( daoUtil.getString( nIndex++ ) ).orElse( null ) );
         resource.setPath( daoUtil.getString( nIndex++ ) );
-        final String verbStr = daoUtil.getString( nIndex++ );
-        resource.setVerb( verbStr != null ? ResourceVerbEnum.valueOf( verbStr ) : null );
+        resource.setVerbsAsString( daoUtil.getString( nIndex++ ) );
         resource.setRewriteUrl( ResourceRewriteUrlHome.findByPrimaryKey( daoUtil.getString( nIndex++ ) ).orElse( null ) );
         resource.setMatcherType( daoUtil.getString( nIndex++ ) );
         resource.setName( daoUtil.getString( nIndex++ ) );

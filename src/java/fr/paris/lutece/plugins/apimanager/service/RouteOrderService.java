@@ -73,7 +73,8 @@ public final class RouteOrderService
     public static final String MATCHER_REGEX = "REGEX";
 
     // EXACT routes in ]0, 100000], STARTS_WITH and REGEX routes in ]100000, 300000]: the scales never overlap, and two different
-    // computed priorities are at least 10 apart, so a route can be placed between two others without moving them
+    // computed priorities are at least 10 apart (only 1 to 4 apart when they differ by their number of methods alone), so a route
+    // can be placed between two others without moving them
     private static final int BASE_EXACT = 100_000;
     private static final int BASE_PREFIX = 300_000;
     private static final int MAX_LENGTH = 999;
@@ -113,8 +114,9 @@ public final class RouteOrderService
 
     /**
      * The priority computed from the matcher of a route: EXACT routes first, then STARTS_WITH and REGEX routes, the longest literal
-     * path first, a REGEX before a STARTS_WITH with the same literal path, and a route with more matchers (method, headers) before
-     * the same route without them.
+     * path first, a REGEX before a STARTS_WITH with the same literal path, a route with more matchers (method, headers) before
+     * the same route without them, and a route with fewer methods before the same route with more (GET before GET,POST: a single
+     * method keeps the priority it had before several methods were possible).
      *
      * @param resource
      *            the resource
@@ -123,14 +125,17 @@ public final class RouteOrderService
     public int getAutomaticPriority( final Resource resource )
     {
         final String matcherType = resource.getMatcherType( );
+        final int verbs = resource.getVerbs( ).size( );
         final int extraMatchers = Math.min( MAX_EXTRA_MATCHERS,
-                ( resource.getVerb( ) != null ? 1 : 0 ) + ( resource.getHeaderMatchings( ) != null ? resource.getHeaderMatchings( ).size( ) : 0 ) );
+                ( verbs > 0 ? 1 : 0 ) + ( resource.getHeaderMatchings( ) != null ? resource.getHeaderMatchings( ).size( ) : 0 ) );
+        // within STEP: at most 4 (five methods), so it never reaches the priority of a route with one matcher less
+        final int extraVerbs = Math.max( 0, verbs - 1 );
         final int length = Math.min( MAX_LENGTH, getLiteralPrefix( resource ).length( ) );
         if ( MATCHER_EXACT.equals( matcherType ) )
         {
-            return BASE_EXACT - 100 * length - STEP * extraMatchers;
+            return BASE_EXACT - 100 * length - STEP * extraMatchers + extraVerbs;
         }
-        return BASE_PREFIX - 200 * length - ( MATCHER_REGEX.equals( matcherType ) ? 100 : 0 ) - STEP * extraMatchers;
+        return BASE_PREFIX - 200 * length - ( MATCHER_REGEX.equals( matcherType ) ? 100 : 0 ) - STEP * extraMatchers + extraVerbs;
     }
 
     /**
@@ -399,9 +404,10 @@ public final class RouteOrderService
         return path.substring( 0, end );
     }
 
+    // a request can match both routes by its method: they have one method at least in common, or one accepts any method
     private boolean sameMethod( final Resource first, final Resource second )
     {
-        return first.getVerb( ) == null || second.getVerb( ) == null || first.getVerb( ) == second.getVerb( );
+        return first.hasCommonVerb( second );
     }
 
     enum Hiding
